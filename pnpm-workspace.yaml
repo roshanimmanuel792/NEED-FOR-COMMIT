@@ -1,0 +1,16 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+
+minimumReleaseAge: 0
+
+overrides:
+  electron-to-chromium: "1.5.392"
+
+onlyBuiltDependencies:
+  - esbuild
+
+dangerouslyAllowAllBuilds: true
+
+allowBuilds:
+  esbuild: set this to true or false

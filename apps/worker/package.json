@@ -1,0 +1,25 @@
+{
+  "name": "@nfc/worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "typecheck": "tsc --noEmit",
+    "clean": "rimraf dist"
+  },
+  "dependencies": {
+    "@nfc/config": "workspace:*",
+    "@nfc/github": "workspace:*",
+    "@nfc/progression": "workspace:*",
+    "@nfc/shared": "workspace:*",
+    "@nfc/world": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.7",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.3"
+  }
+}

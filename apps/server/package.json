@@ -1,0 +1,31 @@
+{
+  "name": "@nfc/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "typecheck": "tsc --noEmit",
+    "clean": "rimraf dist"
+  },
+  "dependencies": {
+    "@fastify/cors": "^10.0.2",
+    "@fastify/websocket": "^11.0.2",
+    "@nfc/config": "workspace:*",
+    "@nfc/db": "workspace:*",
+    "@nfc/github": "workspace:*",
+    "@nfc/networking": "workspace:*",
+    "@nfc/progression": "workspace:*",
+    "@nfc/shared": "workspace:*",
+    "@nfc/types": "workspace:*",
+    "@nfc/world": "workspace:*",
+    "fastify": "^5.2.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.7",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.3"
+  }
+}

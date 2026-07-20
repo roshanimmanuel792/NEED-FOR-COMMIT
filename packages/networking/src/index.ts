@@ -1,0 +1,38 @@
+/** WebSocket protocol — docs/NETWORKING.md, docs/API.md */
+
+import type { VehicleState } from "@nfc/types";
+
+export type ClientMessage =
+  | { type: "Authenticate"; token: string }
+  | { type: "JoinWorld"; worldId: string }
+  | { type: "LeaveWorld" }
+  | { type: "MoveVehicle"; state: VehicleState; seq: number };
+
+export type ServerMessage =
+  | { type: "Authenticated"; playerId: string }
+  | { type: "PlayerJoined"; playerId: string; displayName: string }
+  | { type: "PlayerLeft"; playerId: string }
+  | { type: "VehiclePosition"; playerId: string; state: VehicleState; seq: number }
+  | { type: "WorldUpdated"; version: number }
+  | { type: "ConstructionCompleted"; projectType: string; targetEntity: string }
+  | { type: "Error"; code: string; message: string };
+
+export function parseClientMessage(raw: string): ClientMessage | null {
+  try {
+    const data = JSON.parse(raw) as ClientMessage;
+    if (!data || typeof data !== "object" || !("type" in data)) return null;
+    return data;
+  } catch {
+    return null;
+  }
+}
+
+export function parseServerMessage(raw: string): ServerMessage | null {
+  try {
+    const data = JSON.parse(raw) as ServerMessage;
+    if (!data || typeof data !== "object" || !("type" in data)) return null;
+    return data;
+  } catch {
+    return null;
+  }
+}

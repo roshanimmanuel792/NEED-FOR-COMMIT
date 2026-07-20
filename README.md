@@ -1,0 +1,44 @@
+# Need for Commits
+
+A multiplayer open-world racing game that transforms a developer's GitHub journey into a living, evolving world.
+
+Design docs live in [`docs/`](./docs/). Documentation is the source of truth — code follows docs.
+
+## Quick start
+
+```bash
+pnpm install
+cp .env.example .env
+
+# Postgres (local install or Docker)
+# Docker: pnpm db:up
+# Local PG: set ADMIN_DATABASE_URL then:
+pnpm db:bootstrap
+pnpm db:migrate
+
+pnpm dev
+```
+
+- Client: http://localhost:5173  
+- API: http://localhost:3000/api/v1/health  
+
+
+## Monorepo
+
+```
+apps/client   — React Three Fiber game client
+apps/server   — Fastify API + WebSocket
+apps/worker   — GitHub sync + construction cycles
+
+packages/types        — Shared domain types
+packages/config       — Env + gameplay tuning
+packages/shared       — Utilities
+packages/progression  — XP, Build Points, unlocks
+packages/world        — World state + generation
+packages/github       — GitHub API integration
+packages/networking   — WebSocket protocol
+```
+
+## Core loop
+
+Code → GitHub → Session analysis → Developer XP + Build Points → Construction cycle → World evolves → Explore / drive / invite friends

@@ -1,0 +1,24 @@
+{
+  "name": "need-for-commits",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Multiplayer open-world racing game where your GitHub journey becomes a living city",
+  "packageManager": "pnpm@11.13.1",
+  "scripts": {
+    "dev": "pnpm -r --parallel --filter @nfc/client --filter @nfc/server --filter @nfc/worker run dev",
+    "dev:client": "pnpm --filter @nfc/client dev",
+    "dev:server": "pnpm --filter @nfc/server dev",
+    "dev:worker": "pnpm --filter @nfc/worker dev",
+    "db:bootstrap": "pnpm --filter @nfc/db bootstrap",
+    "db:migrate": "pnpm --filter @nfc/db migrate",
+    "db:up": "docker compose up -d postgres",
+    "build": "pnpm -r run build",
+    "typecheck": "pnpm -r run typecheck",
+    "lint": "pnpm -r run lint",
+    "test": "pnpm -r run test",
+    "clean": "pnpm -r run clean"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
