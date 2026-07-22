@@ -9,20 +9,27 @@
 import { gameplayConfig } from "@nfc/config";
 import { createLogger } from "@nfc/shared";
 import type { DistrictType } from "@nfc/types";
-import { createWorldSeed, generateStarterLayout } from "@nfc/world";
+import {
+  createWorldSeed,
+  generateRepositoryPlot,
+  generateStarterLayout,
+} from "@nfc/world";
 import {
   DEMO_PLAYER_ID,
   createWorld,
   ensureDemoPlayer,
   findWorldByPlayerId,
   getProgress,
+  insertRepositoryBuildings,
   listBuildings,
   listConstruction,
   listDistricts,
+  listRepositories,
   type BuildingRow,
   type WorldRow,
 } from "../db/repositories.js";
 import { ensureConstructionQueue } from "./constructionService.js";
+import { broadcastConstructionResult } from "./multiplayerRooms.js";
 
 const log = createLogger("world-service");
 
@@ -54,7 +61,56 @@ function buildingsToPlots(buildings: BuildingRow[]) {
       number,
     ],
     buildingLevel: b.building_level,
+    repositoryId: b.repository_id,
+    repositoryName:
+      b.repository_visibility === "private"
+        ? "Private repository"
+        : (b.repository_name ?? null),
+    repositoryVisibility: b.repository_visibility ?? undefined,
   }));
+}
+
+export async function assignRepositoryBuildings(playerId: string): Promise<number> {
+  const world = await findWorldByPlayerId(playerId);
+  if (!world) return 0;
+  const [repositories, buildings] = await Promise.all([
+    listRepositories(playerId),
+    listBuildings(world.id),
+  ]);
+  const assigned = new Set(
+    buildings.map((building) => building.repository_id).filter(Boolean),
+  );
+  const unmapped = repositories
+    .filter((repository) => !assigned.has(repository.id))
+    .sort((a, b) =>
+      BigInt(a.github_repository_id) < BigInt(b.github_repository_id) ? -1 : 1,
+    );
+  const existingCount = assigned.size;
+  const placements = unmapped.map((repository, index) => {
+    const plot = generateRepositoryPlot(
+      Number(world.world_seed),
+      repository.github_repository_id,
+      existingCount + index,
+    );
+    return {
+      repositoryId: repository.id,
+      plotId: plot.id,
+      position: plot.position,
+    };
+  });
+  if (placements.length === 0) return 0;
+
+  const result = await insertRepositoryBuildings(world.id, placements);
+  if (result.inserted > 0) {
+    broadcastConstructionResult({
+      worldId: world.id,
+      version: result.worldVersion,
+      completedProjects: placements.map(
+        (placement) => `repository_building:${placement.plotId}`,
+      ),
+    });
+  }
+  return result.inserted;
 }
 
 function toLoadedWorld(
@@ -97,6 +153,7 @@ export async function loadOrCreateWorld(playerId = DEMO_PLAYER_ID): Promise<Load
   const existing = await findWorldByPlayerId(playerId);
   if (existing) {
     log.info(`Loading existing world ${existing.id}`);
+    await assignRepositoryBuildings(playerId);
     await ensureConstructionQueue(existing.id);
     const [buildings, districts] = await Promise.all([
       listBuildings(existing.id),

@@ -6,7 +6,6 @@
  */
 
 import { gameplayConfig } from "@nfc/config";
-import { hashString } from "@nfc/shared";
 import type { DistrictType } from "@nfc/types";
 
 export interface StarterPlot {
@@ -14,6 +13,17 @@ export interface StarterPlot {
   kind: string;
   position: [number, number, number];
   buildingLevel?: number;
+  repositoryId?: string | null;
+  repositoryName?: string | null;
+  repositoryVisibility?: "public" | "private";
+}
+
+export interface DistrictRegion {
+  type: DistrictType;
+  center: [number, number, number];
+  size: [number, number];
+  accent: string;
+  terrain: "town" | "coast" | "industrial" | "airport" | "mountain" | "future";
 }
 
 export interface GeneratedWorldLayout {
@@ -21,6 +31,9 @@ export interface GeneratedWorldLayout {
   starterPlots: StarterPlot[];
   reservedDistricts: DistrictType[];
   spawnPoint: [number, number, number];
+  districtRegions: DistrictRegion[];
+  unlockedDistricts?: DistrictType[];
+  unlockLevels?: Record<DistrictType, number>;
 }
 
 /** Derive an immutable world seed from player identity (first login only). */
@@ -57,6 +70,64 @@ export function generateStarterLayout(seed: number): GeneratedWorldLayout {
       gameplayConfig.districtUnlockLevels,
     ) as DistrictType[],
     spawnPoint: [0, 0.5, 12],
+    districtRegions: generateDistrictRegions(seed),
+  };
+}
+
+/** Stage 4 — districts are reserved once and access changes over time. */
+export function generateDistrictRegions(seed: number): DistrictRegion[] {
+  const offset = ((seed % 11) - 5) * 0.35;
+  return [
+    { type: "starter_town", center: [0, 0, 0], size: [90, 90], accent: "#72b36a", terrain: "town" },
+    { type: "downtown", center: [0, 0, -105], size: [100, 90], accent: "#71a7c8", terrain: "town" },
+    { type: "harbor", center: [-115, 0, -105 + offset], size: [105, 90], accent: "#4bb8bd", terrain: "coast" },
+    { type: "industrial", center: [115, 0, -100 - offset], size: [105, 95], accent: "#cf8b4b", terrain: "industrial" },
+    { type: "airport", center: [0, 0, -220], size: [150, 90], accent: "#a7b2bf", terrain: "airport" },
+    { type: "mountains", center: [125, 0, -220], size: [110, 100], accent: "#788d68", terrain: "mountain" },
+    { type: "ai_district", center: [-125, 0, -220], size: [110, 100], accent: "#9b77dc", terrain: "future" },
+  ];
+}
+
+export function getDistrictUnlockOrder(): DistrictType[] {
+  return (Object.entries(gameplayConfig.districtUnlockLevels) as Array<[DistrictType, number]>)
+    .sort((a, b) => a[1] - b[1])
+    .map(([district]) => district);
+}
+
+export function nextEligibleDistrict(
+  unlocked: readonly DistrictType[],
+  developerLevel: number,
+): DistrictType | null {
+  const unlockedSet = new Set(unlocked);
+  return (
+    getDistrictUnlockOrder().find(
+      (district) =>
+        !unlockedSet.has(district) &&
+        developerLevel >= gameplayConfig.districtUnlockLevels[district],
+    ) ?? null
+  );
+}
+
+/** Stage 5 — stable repository plot. Existing assignments are persisted and never moved. */
+export function generateRepositoryPlot(
+  seed: number,
+  githubRepositoryId: number | string,
+  slot: number,
+): StarterPlot {
+  const id = String(githubRepositoryId);
+  const localSeed = hashString(`${seed}:repo:${id}`);
+  const rng = mulberry32(localSeed);
+  const columns = 6;
+  const col = slot % columns;
+  const row = Math.floor(slot / columns);
+  return {
+    id: `plot-repo-${id}`,
+    kind: "repository",
+    position: [
+      -34 + col * 13 + (rng() - 0.5) * 1.5,
+      0,
+      -56 - row * 13 + (rng() - 0.5) * 1.5,
+    ],
   };
 }
 
@@ -69,4 +140,13 @@ function mulberry32(seed: number): () => number {
     r ^= r + Math.imul(r ^ (r >>> 7), 61 | r);
     return ((r ^ (r >>> 14)) >>> 0) / 4294967296;
   };
+}
+
+function hashString(input: string): number {
+  let hash = 2166136261;
+  for (let index = 0; index < input.length; index += 1) {
+    hash ^= input.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
 }

@@ -55,6 +55,8 @@ export interface BuildingRow {
   position_x: number;
   position_y: number;
   position_z: number;
+  repository_name?: string | null;
+  repository_visibility?: "public" | "private" | null;
 }
 
 export async function findPlayerById(id: string): Promise<PlayerRow | null> {
@@ -382,10 +384,65 @@ export async function listDistricts(worldId: string): Promise<DistrictRow[]> {
 
 export async function listBuildings(worldId: string): Promise<BuildingRow[]> {
   const result = await query<BuildingRow>(
-    "SELECT * FROM buildings WHERE world_id = $1 ORDER BY plot_id",
+    `SELECT b.*, r.name AS repository_name, r.visibility AS repository_visibility
+     FROM buildings b
+     LEFT JOIN repositories r ON r.id = b.repository_id
+     WHERE b.world_id = $1
+     ORDER BY b.plot_id`,
     [worldId],
   );
   return result.rows;
+}
+
+export interface RepositoryBuildingPlacement {
+  repositoryId: string;
+  plotId: string;
+  position: [number, number, number];
+}
+
+export async function insertRepositoryBuildings(
+  worldId: string,
+  placements: RepositoryBuildingPlacement[],
+): Promise<{ inserted: number; worldVersion: number }> {
+  return withTransaction(async (client) => {
+    await client.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [
+      `repo-buildings:${worldId}`,
+    ]);
+    let inserted = 0;
+    for (const placement of placements) {
+      const result = await client.query(
+        `INSERT INTO buildings (
+           world_id, repository_id, plot_id, building_kind, building_level,
+           construction_state, position_x, position_y, position_z
+         ) VALUES ($1, $2, $3, 'repository', 1, 'completed', $4, $5, $6)
+         ON CONFLICT DO NOTHING`,
+        [
+          worldId,
+          placement.repositoryId,
+          placement.plotId,
+          placement.position[0],
+          placement.position[1],
+          placement.position[2],
+        ],
+      );
+      inserted += result.rowCount ?? 0;
+    }
+    let versionResult = await client.query<WorldRow>(
+      `SELECT * FROM worlds WHERE id = $1`,
+      [worldId],
+    );
+    if (inserted > 0) {
+      versionResult = await client.query<WorldRow>(
+        `UPDATE worlds SET current_version = current_version + 1
+         WHERE id = $1 RETURNING *`,
+        [worldId],
+      );
+    }
+    return {
+      inserted,
+      worldVersion: versionResult.rows[0]?.current_version ?? 1,
+    };
+  });
 }
 
 export interface ConstructionRow {
@@ -597,6 +654,14 @@ export async function runConstructionCycleForWorld(
 
     for (const project of projects.rows) {
       if (budget <= 0) break;
+
+      if (project.project_type === "district_unlock") {
+        const requiredLevel =
+          gameplayConfig.districtUnlockLevels[
+            project.target_entity as keyof typeof gameplayConfig.districtUnlockLevels
+          ] ?? 999;
+        if (progress.developer_level < requiredLevel) continue;
+      }
 
       const needed = project.required_points - project.current_points;
       if (needed <= 0) continue;

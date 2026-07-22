@@ -2,6 +2,7 @@ import { Canvas } from "@react-three/fiber";
 import { Suspense, useEffect, useState, type CSSProperties } from "react";
 import { Physics } from "@react-three/rapier";
 import type { VehicleState } from "@nfc/types";
+import { generateDistrictRegions } from "@nfc/world";
 import {
   captureTokenFromUrl,
   fetchAuthStatus,
@@ -43,6 +44,7 @@ export function App() {
     hostDisplayName: string;
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [worldNotice, setWorldNotice] = useState<string | null>(null);
 
   const activeWorldId = visit?.worldId ?? homeWorldId;
   const mpEnabled = screen === "game" && Boolean(activeWorldId) && Boolean(getToken());
@@ -53,7 +55,36 @@ export function App() {
     onHostDisconnected: () => {
       void leaveVisit();
     },
+    onWorldUpdated: (worldId, version) => {
+      if (worldId === activeWorldId && version > (layout?.currentVersion ?? 0)) {
+        void refreshActiveWorld(worldId);
+      }
+    },
+    onConstructionCompleted: (projectType, target) => {
+      const action = projectType === "district_unlock" ? "District opened" : "Construction complete";
+      setWorldNotice(`${action} · ${target.replaceAll("_", " ").replace("plot-", "")}`);
+      window.setTimeout(() => setWorldNotice(null), 4500);
+    },
+    onDistrictUnlocked: (district) => {
+      setWorldNotice(`${district.replaceAll("_", " ")} is now open`);
+      window.setTimeout(() => setWorldNotice(null), 6000);
+    },
   });
+
+  async function refreshActiveWorld(worldId: string) {
+    try {
+      if (visit) {
+        const snapshot = await fetchHostWorldSnapshot(worldId);
+        setLayout(worldFromSnapshot(snapshot));
+      } else {
+        const [world, cons] = await Promise.all([fetchWorld(), fetchConstruction()]);
+        setLayout(world);
+        setConstruction(cons);
+      }
+    } catch {
+      // Keep the last authoritative snapshot and retry on the next version event.
+    }
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -182,14 +213,7 @@ export function App() {
     try {
       const snapshot = await fetchHostWorldSnapshot(worldId);
       setVisit({ worldId: snapshot.id, hostDisplayName });
-      setLayout({
-        id: snapshot.id,
-        seed: snapshot.worldSeed,
-        spawnPoint: snapshot.spawnPoint,
-        starterPlots: snapshot.starterPlots,
-        reservedDistricts: snapshot.reservedDistricts as ClientWorld["reservedDistricts"],
-        currentVersion: snapshot.currentVersion,
-      });
+      setLayout(worldFromSnapshot(snapshot));
       setScreen("game");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to visit world");
@@ -248,8 +272,8 @@ export function App() {
   return (
     <>
       <Canvas shadows camera={{ position: [0, 8, 18], fov: 55 }}>
-        <color attach="background" args={["#87a8c4"]} />
-        <fog attach="fog" args={["#87a8c4", 40, 120]} />
+        <color attach="background" args={["#9bb6cc"]} />
+        <fog attach="fog" args={["#9bb6cc", 70, 230]} />
         <Suspense fallback={null}>
           <Physics gravity={[0, -18, 0]}>
             <GameScene layout={layout} onVehicleState={onVehicleState} />
@@ -267,8 +291,23 @@ export function App() {
         onLeaveVisit={() => void leaveVisit()}
         onSignOut={() => void handleSignOut()}
       />
+      {worldNotice && <div className="world-notice">{worldNotice}</div>}
     </>
   );
+}
+
+function worldFromSnapshot(snapshot: Awaited<ReturnType<typeof fetchHostWorldSnapshot>>): ClientWorld {
+  return {
+    id: snapshot.id,
+    seed: snapshot.worldSeed,
+    spawnPoint: snapshot.spawnPoint,
+    starterPlots: snapshot.starterPlots,
+    reservedDistricts: snapshot.reservedDistricts as ClientWorld["reservedDistricts"],
+    districtRegions: generateDistrictRegions(snapshot.worldSeed),
+    unlockedDistricts: snapshot.unlockedDistricts as ClientWorld["unlockedDistricts"],
+    unlockLevels: snapshot.unlockLevels as ClientWorld["unlockLevels"],
+    currentVersion: snapshot.currentVersion,
+  };
 }
 
 const centerStyle: CSSProperties = {

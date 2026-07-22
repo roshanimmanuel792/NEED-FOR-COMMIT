@@ -1,8 +1,10 @@
-import { useState, type CSSProperties } from "react";
+import { useEffect, useState } from "react";
 import {
   createInvite,
   joinWithCode,
+  listMultiplayerWorlds,
   type InviteResult,
+  type JoinableWorld,
 } from "../api/multiplayer";
 import { useMultiplayerStore } from "../state/multiplayerStore";
 
@@ -22,28 +24,44 @@ export function MultiplayerPanel({
   const [invite, setInvite] = useState<InviteResult | null>(null);
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [worlds, setWorlds] = useState<JoinableWorld[]>([]);
   const [error, setError] = useState<string | null>(null);
   const connected = useMultiplayerStore((s) => s.connected);
   const remoteCount = useMultiplayerStore((s) => Object.keys(s.remotes).length);
 
+  useEffect(() => {
+    if (!enabled || visiting) return;
+    void listMultiplayerWorlds()
+      .then(setWorlds)
+      .catch(() => setWorlds([]));
+  }, [enabled, visiting, remoteCount]);
+
   if (!enabled) {
     return (
-      <div style={panel}>
-        <div style={eyebrow}>Visit</div>
-        <p style={muted}>Sign in with GitHub to invite friends or visit worlds.</p>
+      <div className="social-panel hud-surface">
+        <div className="hud-eyebrow">Friends</div>
+        <p className="hud-muted">Sign in with GitHub to open your world to friends.</p>
       </div>
     );
   }
 
   if (visiting) {
     return (
-      <div style={panel}>
-        <div style={eyebrow}>Visiting</div>
-        <p style={{ marginBottom: 8 }}>{hostName ?? "Host world"}</p>
-        <p style={statusLine}>
-          {connected ? `Live · ${remoteCount} nearby` : "Connecting…"}
+      <div className="social-panel hud-surface">
+        <div className="hud-row">
+          <div>
+            <div className="hud-eyebrow">Visiting world</div>
+            <strong>{hostName ?? "Host world"}</strong>
+          </div>
+          <span className={`connection-pill ${connected ? "is-live" : ""}`}>
+            {connected ? "Live" : "Connecting"}
+          </span>
+        </div>
+        <p className="hud-muted">
+          {remoteCount} {remoteCount === 1 ? "driver" : "drivers"} nearby
         </p>
-        <button type="button" style={btn} onClick={onLeaveVisit}>
+        <button type="button" className="hud-button hud-button--ghost" onClick={onLeaveVisit}>
           Return home
         </button>
       </div>
@@ -51,14 +69,19 @@ export function MultiplayerPanel({
   }
 
   return (
-    <div style={panel}>
-      <div style={eyebrow}>Friends</div>
-      <p style={statusLine}>
-        {connected ? `Live · ${remoteCount} nearby` : "Connecting…"}
-      </p>
+    <div className="social-panel hud-surface">
+      <div className="hud-row">
+        <div>
+          <div className="hud-eyebrow">Social garage</div>
+          <strong>Drive together</strong>
+        </div>
+        <span className={`connection-pill ${connected ? "is-live" : ""}`}>
+          {connected ? "Online" : "Connecting"}
+        </span>
+      </div>
       <button
         type="button"
-        style={btn}
+        className="hud-button hud-button--primary hud-button--wide"
         disabled={busy}
         onClick={() => {
           setBusy(true);
@@ -71,24 +94,41 @@ export function MultiplayerPanel({
             .finally(() => setBusy(false));
         }}
       >
-        Create invite code
+        {busy ? "Working…" : "Create invite"}
       </button>
       {invite && (
-        <p style={codeBox}>
-          Share code: <strong>{invite.code}</strong>
-        </p>
+        <div className="invite-code">
+          <div>
+            <span>Invite code</span>
+            <strong>{invite.code.toUpperCase()}</strong>
+          </div>
+          <button
+            type="button"
+            className="icon-button"
+            onClick={() => {
+              void navigator.clipboard.writeText(invite.code).then(() => {
+                setCopied(true);
+                window.setTimeout(() => setCopied(false), 1600);
+              });
+            }}
+          >
+            {copied ? "Copied" : "Copy"}
+          </button>
+          <small>Expires in {invite.expiresInMinutes} min</small>
+        </div>
       )}
 
-      <div style={{ marginTop: 10, display: "flex", gap: 6 }}>
+      <div className="join-row">
         <input
           value={code}
-          onChange={(e) => setCode(e.target.value)}
-          placeholder="Friend's code"
-          style={input}
+          onChange={(e) => setCode(e.target.value.replace(/\s/g, "").slice(0, 12))}
+          placeholder="Enter invite code"
+          className="hud-input"
+          aria-label="Friend invite code"
         />
         <button
           type="button"
-          style={btn}
+          className="hud-button hud-button--primary"
           disabled={busy || !code.trim()}
           onClick={() => {
             setBusy(true);
@@ -104,66 +144,21 @@ export function MultiplayerPanel({
           Visit
         </button>
       </div>
-      {error && <p style={{ color: "#f0a05a", marginTop: 8, fontSize: "0.8rem" }}>{error}</p>}
+      {worlds.some((world) => world.onlinePlayers > 0) && (
+        <div className="online-worlds">
+          {worlds
+            .filter((world) => world.onlinePlayers > 0)
+            .slice(0, 3)
+            .map((world) => (
+              <div className="online-world" key={world.worldId}>
+                <span className="player-nametag__dot" />
+                <span>{world.hostDisplayName}</span>
+                <small>{world.onlinePlayers} online</small>
+              </div>
+            ))}
+        </div>
+      )}
+      {error && <p className="hud-error">{error}</p>}
     </div>
   );
 }
-
-const panel: CSSProperties = {
-  pointerEvents: "auto",
-  background: "var(--hud-glass)",
-  border: "1px solid rgba(255,255,255,0.08)",
-  borderRadius: 12,
-  padding: "0.75rem 1rem",
-  backdropFilter: "blur(10px)",
-  maxWidth: 280,
-};
-
-const eyebrow: CSSProperties = {
-  fontSize: "0.7rem",
-  color: "var(--accent)",
-  textTransform: "uppercase",
-  marginBottom: 6,
-};
-
-const muted: CSSProperties = {
-  color: "var(--muted)",
-  fontSize: "0.85rem",
-  lineHeight: 1.4,
-};
-
-const btn: CSSProperties = {
-  padding: "0.45rem 0.7rem",
-  borderRadius: 8,
-  border: "1px solid rgba(255,255,255,0.14)",
-  background: "rgba(62,207,142,0.15)",
-  color: "#e8eef6",
-  fontSize: "0.8rem",
-  cursor: "pointer",
-};
-
-const input: CSSProperties = {
-  flex: 1,
-  minWidth: 0,
-  padding: "0.45rem 0.55rem",
-  borderRadius: 8,
-  border: "1px solid rgba(255,255,255,0.14)",
-  background: "rgba(0,0,0,0.25)",
-  color: "#e8eef6",
-  fontFamily: "IBM Plex Mono, monospace",
-  fontSize: "0.8rem",
-};
-
-const codeBox: CSSProperties = {
-  marginTop: 8,
-  fontFamily: "IBM Plex Mono, monospace",
-  fontSize: "0.85rem",
-  color: "#3ecf8e",
-};
-
-const statusLine: CSSProperties = {
-  fontFamily: "IBM Plex Mono, monospace",
-  fontSize: "0.7rem",
-  color: "var(--muted)",
-  marginBottom: 8,
-};

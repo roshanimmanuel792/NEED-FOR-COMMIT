@@ -91,6 +91,7 @@ export async function fetchHostWorldSnapshot(worldId: string) {
       }>;
       reservedDistricts: string[];
       unlockedDistricts: string[];
+      unlockLevels: Record<string, number>;
       hostPlayerId: string;
       hostDisplayName: string;
       visitorCanModify: boolean;

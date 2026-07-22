@@ -10,14 +10,16 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
+    "test": "tsx --test src/**/*.test.ts",
     "clean": "rimraf dist"
   },
   "dependencies": {
     "@nfc/config": "workspace:*",
-    "@nfc/shared": "workspace:*",
     "@nfc/types": "workspace:*"
   },
   "devDependencies": {
+    "@types/node": "^22.10.7",
+    "tsx": "^4.19.2",
     "typescript": "^5.7.3"
   }
 }

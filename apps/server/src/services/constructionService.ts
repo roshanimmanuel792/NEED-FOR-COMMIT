@@ -7,6 +7,8 @@
 
 import { gameplayConfig } from "@nfc/config";
 import { createLogger } from "@nfc/shared";
+import { nextEligibleDistrict } from "@nfc/world";
+import type { DistrictType } from "@nfc/types";
 import {
   findWorldByPlayerId,
   listAllWorlds,
@@ -15,6 +17,7 @@ import {
   type ConstructionCycleResult,
 } from "../db/repositories.js";
 import { getProgress } from "../db/repositories.js";
+import { broadcastConstructionResult } from "./multiplayerRooms.js";
 
 const log = createLogger("construction");
 
@@ -31,7 +34,7 @@ export async function ensureConstructionQueue(worldId: string): Promise<void> {
        WHERE world_id = $1 AND status IN ('queued', 'in_progress')`,
       [worldId],
     );
-    if (Number(active.rows[0]?.count ?? 0) > 0) return;
+    const activeCount = Number(active.rows[0]?.count ?? 0);
 
     const buildings = await client.query<{
       plot_id: string;
@@ -53,6 +56,7 @@ export async function ensureConstructionQueue(worldId: string): Promise<void> {
 
     const townCenter = buildings.rows.find((b) => b.building_kind === "town_center");
     if (
+      activeCount === 0 &&
       townCenter &&
       townCenter.building_level < gameplayConfig.construction.maxBuildingLevel
     ) {
@@ -69,7 +73,11 @@ export async function ensureConstructionQueue(worldId: string): Promise<void> {
     }
 
     const garage = buildings.rows.find((b) => b.building_kind === "garage");
-    if (garage && garage.building_level < gameplayConfig.construction.maxBuildingLevel) {
+    if (
+      activeCount === 0 &&
+      garage &&
+      garage.building_level < gameplayConfig.construction.maxBuildingLevel
+    ) {
       await client.query(
         `INSERT INTO construction_queue (
            world_id, project_type, target_entity, required_points, current_points, status
@@ -78,8 +86,32 @@ export async function ensureConstructionQueue(worldId: string): Promise<void> {
       );
     }
 
+    const repositoryBuilding = buildings.rows
+      .filter(
+        (building) =>
+          building.building_kind === "repository" &&
+          building.building_level < gameplayConfig.construction.maxBuildingLevel,
+      )
+      .sort((a, b) => a.building_level - b.building_level)[0];
+    if (activeCount === 0 && repositoryBuilding) {
+      await client.query(
+        `INSERT INTO construction_queue (
+           world_id, project_type, target_entity, required_points, current_points, status
+         ) VALUES ($1, 'building_upgrade', $2, $3, 0, 'queued')`,
+        [
+          worldId,
+          repositoryBuilding.plot_id,
+          costs.building_upgrade * repositoryBuilding.building_level,
+        ],
+      );
+    }
+
     const mainRoad = roads.rows.find((r) => r.road_type === "main");
-    if (mainRoad && mainRoad.upgrade_level < gameplayConfig.construction.maxRoadLevel) {
+    if (
+      activeCount === 0 &&
+      mainRoad &&
+      mainRoad.upgrade_level < gameplayConfig.construction.maxRoadLevel
+    ) {
       await client.query(
         `INSERT INTO construction_queue (
            world_id, project_type, target_entity, required_points, current_points, status
@@ -88,13 +120,61 @@ export async function ensureConstructionQueue(worldId: string): Promise<void> {
       );
     }
 
-    const locked = districts.rows.find((d) => !d.unlocked);
-    if (locked) {
+    const progress = await client.query<{ developer_level: number; player_id: string }>(
+      `SELECT dp.developer_level, dp.player_id
+       FROM developer_progress dp
+       JOIN worlds w ON w.player_id = dp.player_id
+       WHERE w.id = $1`,
+      [worldId],
+    );
+    const level = progress.rows[0]?.developer_level ?? 1;
+    const ownerPlayerId = progress.rows[0]?.player_id;
+    const activeDistrictRows = await client.query<{
+      id: string;
+      target_entity: string;
+      current_points: number;
+    }>(
+      `SELECT id, target_entity, current_points
+       FROM construction_queue
+       WHERE world_id = $1 AND project_type = 'district_unlock'
+         AND status IN ('queued', 'in_progress')
+       FOR UPDATE`,
+      [worldId],
+    );
+    for (const project of activeDistrictRows.rows) {
+      const requiredLevel =
+        gameplayConfig.districtUnlockLevels[
+          project.target_entity as keyof typeof gameplayConfig.districtUnlockLevels
+        ] ?? 999;
+      if (level >= requiredLevel) continue;
+      if (ownerPlayerId && project.current_points > 0) {
+        await client.query(
+          `UPDATE developer_progress
+           SET build_points = build_points + $2, updated_at = NOW()
+           WHERE player_id = $1`,
+          [ownerPlayerId, project.current_points],
+        );
+      }
+      await client.query(`DELETE FROM construction_queue WHERE id = $1`, [project.id]);
+    }
+    const activeDistrict = await client.query<{ count: string }>(
+      `SELECT COUNT(*)::text AS count FROM construction_queue
+       WHERE world_id = $1 AND project_type = 'district_unlock'
+         AND status IN ('queued', 'in_progress')`,
+      [worldId],
+    );
+    const nextDistrict = nextEligibleDistrict(
+      districts.rows
+        .filter((district) => district.unlocked)
+        .map((district) => district.district_type as DistrictType),
+      level,
+    );
+    if (nextDistrict && Number(activeDistrict.rows[0]?.count ?? 0) === 0) {
       await client.query(
         `INSERT INTO construction_queue (
            world_id, project_type, target_entity, required_points, current_points, status
          ) VALUES ($1, 'district_unlock', $2, $3, 0, 'queued')`,
-        [worldId, locked.district_type, costs.district_unlock],
+        [worldId, nextDistrict, costs.district_unlock],
       );
     }
 
@@ -116,6 +196,11 @@ export async function runConstructionCycleForPlayer(
   );
 
   const result = await runConstructionCycleForWorld(world.id, playerId, budget);
+  broadcastConstructionResult({
+    worldId: result.worldId,
+    version: result.worldVersion,
+    completedProjects: result.completedProjects,
+  });
   log.info(
     `Cycle world=${world.id} spent=${result.spentPoints} completed=${result.completedProjects.length} bpLeft=${result.remainingBuildPoints}`,
   );
@@ -138,6 +223,11 @@ export async function runAllConstructionCycles(): Promise<{
       world.player_id,
       gameplayConfig.construction.maxPointsPerCycle,
     );
+    broadcastConstructionResult({
+      worldId: result.worldId,
+      version: result.worldVersion,
+      completedProjects: result.completedProjects,
+    });
     spent += result.spentPoints;
     completed += result.completedProjects.length;
   }

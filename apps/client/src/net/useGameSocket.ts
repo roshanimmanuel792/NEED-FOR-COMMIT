@@ -11,14 +11,23 @@ export function useGameSocket(options: {
   enabled: boolean;
   worldId: string | null;
   onHostDisconnected?: () => void;
+  onWorldUpdated?: (worldId: string, version: number) => void;
+  onConstructionCompleted?: (projectType: string, targetEntity: string) => void;
+  onDistrictUnlocked?: (district: string) => void;
 }) {
   const socketRef = useRef<WebSocket | null>(null);
   const seqRef = useRef(0);
   const worldIdRef = useRef(options.worldId);
   const onHostDisconnectedRef = useRef(options.onHostDisconnected);
+  const onWorldUpdatedRef = useRef(options.onWorldUpdated);
+  const onConstructionCompletedRef = useRef(options.onConstructionCompleted);
+  const onDistrictUnlockedRef = useRef(options.onDistrictUnlocked);
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   worldIdRef.current = options.worldId;
   onHostDisconnectedRef.current = options.onHostDisconnected;
+  onWorldUpdatedRef.current = options.onWorldUpdated;
+  onConstructionCompletedRef.current = options.onConstructionCompleted;
+  onDistrictUnlockedRef.current = options.onDistrictUnlocked;
 
   const setConnected = useMultiplayerStore((s) => s.setConnected);
   const setSession = useMultiplayerStore((s) => s.setSession);
@@ -96,6 +105,15 @@ export function useGameSocket(options: {
           break;
         case "HostDisconnected":
           onHostDisconnectedRef.current?.();
+          break;
+        case "WorldUpdated":
+          onWorldUpdatedRef.current?.(msg.worldId, msg.version);
+          break;
+        case "ConstructionCompleted":
+          onConstructionCompletedRef.current?.(msg.projectType, msg.targetEntity);
+          break;
+        case "DistrictUnlocked":
+          onDistrictUnlockedRef.current?.(msg.district);
           break;
         case "Error":
           console.warn("[ws]", msg.code, msg.message);

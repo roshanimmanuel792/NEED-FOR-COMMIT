@@ -1,4 +1,5 @@
 import { useFrame } from "@react-three/fiber";
+import { Html } from "@react-three/drei";
 import { useRef } from "react";
 import * as THREE from "three";
 import { useMultiplayerStore } from "../state/multiplayerStore";
@@ -40,6 +41,17 @@ export function RemoteVehicles() {
     <group ref={groupRef}>
       {entries.map((remote) => (
         <group key={remote.playerId} name={remote.playerId} visible={Boolean(remote.state)}>
+          <Html
+            center
+            position={[0, 2.05, 0]}
+            distanceFactor={14}
+            style={{ pointerEvents: "none" }}
+          >
+            <div className="player-nametag">
+              <span className="player-nametag__dot" />
+              {remote.displayName}
+            </div>
+          </Html>
           <mesh castShadow position={[0, 0.45, 0]}>
             <boxGeometry args={[1.8, 0.55, 3.6]} />
             <meshStandardMaterial color="#f0a05a" metalness={0.3} roughness={0.45} />

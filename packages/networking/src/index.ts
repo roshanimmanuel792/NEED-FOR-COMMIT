@@ -25,8 +25,15 @@ export type ServerMessage =
   | { type: "PlayerLeft"; playerId: string }
   | { type: "VehiclePosition"; playerId: string; state: VehicleState; seq: number }
   | { type: "HostDisconnected"; worldId: string }
-  | { type: "WorldUpdated"; version: number }
-  | { type: "ConstructionCompleted"; projectType: string; targetEntity: string }
+  | { type: "WorldUpdated"; worldId: string; version: number }
+  | {
+      type: "ConstructionCompleted";
+      worldId: string;
+      version: number;
+      projectType: string;
+      targetEntity: string;
+    }
+  | { type: "DistrictUnlocked"; worldId: string; version: number; district: string }
   | { type: "Error"; code: string; message: string };
 
 export function parseClientMessage(raw: string): ClientMessage | null {

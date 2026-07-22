@@ -6,6 +6,7 @@
 import { randomBytes } from "node:crypto";
 import { query } from "@nfc/db";
 import type { VehicleState } from "@nfc/types";
+import type { ServerMessage } from "@nfc/networking";
 import { createLogger } from "@nfc/shared";
 import type { PlayerRow, WorldRow } from "../db/repositories.js";
 
@@ -185,6 +186,53 @@ export function broadcast(
     } catch (err) {
       log.warn(`Failed to send to ${member.playerId}`, err);
     }
+  }
+}
+
+export function broadcastConstructionResult(input: {
+  worldId: string;
+  version: number;
+  completedProjects: string[];
+}) {
+  const room = rooms.get(input.worldId);
+  if (!room) return;
+
+  for (const completed of input.completedProjects) {
+    const separator = completed.indexOf(":");
+    const projectType = separator >= 0 ? completed.slice(0, separator) : completed;
+    const targetEntity = separator >= 0 ? completed.slice(separator + 1) : "";
+    broadcast(
+      room,
+      JSON.stringify({
+        type: "ConstructionCompleted",
+        worldId: input.worldId,
+        version: input.version,
+        projectType,
+        targetEntity,
+      } satisfies ServerMessage),
+    );
+    if (projectType === "district_unlock") {
+      broadcast(
+        room,
+        JSON.stringify({
+          type: "DistrictUnlocked",
+          worldId: input.worldId,
+          version: input.version,
+          district: targetEntity,
+        } satisfies ServerMessage),
+      );
+    }
+  }
+
+  if (input.completedProjects.length > 0) {
+    broadcast(
+      room,
+      JSON.stringify({
+        type: "WorldUpdated",
+        worldId: input.worldId,
+        version: input.version,
+      } satisfies ServerMessage),
+    );
   }
 }
 

@@ -12,6 +12,7 @@ import {
   type RepositoryRow,
 } from "../db/repositories.js";
 import { decryptOAuthToken } from "../auth/tokens.js";
+import { assignRepositoryBuildings } from "./worldService.js";
 
 const log = createLogger("repo-sync");
 
@@ -38,7 +39,9 @@ export function queueRepositorySync(playerId: string): { queued: boolean; reason
   return { queued: true };
 }
 
-export async function runRepositorySync(playerId: string): Promise<{ upserted: number }> {
+export async function runRepositorySync(
+  playerId: string,
+): Promise<{ upserted: number; buildingsCreated: number }> {
   const account = await findGitHubAccountByPlayerId(playerId);
   if (!account?.oauth_reference) {
     throw new Error("GitHub account not connected");
@@ -55,7 +58,10 @@ export async function runRepositorySync(playerId: string): Promise<{ upserted: n
       visibility: repo.private ? "private" : "public",
     })),
   );
+  const buildingsCreated = await assignRepositoryBuildings(playerId);
 
-  log.info(`Synced ${upserted} repositories for player ${playerId}`);
-  return { upserted };
+  log.info(
+    `Synced ${upserted} repositories and created ${buildingsCreated} buildings for player ${playerId}`,
+  );
+  return { upserted, buildingsCreated };
 }

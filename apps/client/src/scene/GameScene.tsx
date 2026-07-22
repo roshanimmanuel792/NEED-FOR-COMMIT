@@ -18,14 +18,20 @@ export function GameScene({
 
   return (
     <>
-      <hemisphereLight args={["#cfe6ff", "#3d4a38", 0.55]} />
+      <hemisphereLight args={["#d7ebff", "#4a5d42", 0.65]} />
       <directionalLight
         castShadow
-        position={[30, 40, 10]}
-        intensity={1.35}
+        position={[42, 55, 18]}
+        intensity={1.55}
         shadow-mapSize={[2048, 2048]}
+        shadow-camera-far={220}
+        shadow-camera-left={-80}
+        shadow-camera-right={80}
+        shadow-camera-top={80}
+        shadow-camera-bottom={-80}
+        shadow-bias={-0.0002}
       />
-      <ambientLight intensity={0.25} />
+      <ambientLight intensity={0.32} />
 
       <StarterTown layout={layout} />
       <Vehicle spawn={layout.spawnPoint} bodyRef={vehicleRef} onState={onVehicleState} />

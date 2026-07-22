@@ -1,4 +1,4 @@
-import type { GeneratedWorldLayout } from "@nfc/world";
+import { generateDistrictRegions, type GeneratedWorldLayout } from "@nfc/world";
 import { authHeaders } from "../auth/session";
 
 const API = import.meta.env.VITE_API_URL ?? "/api/v1";
@@ -11,6 +11,8 @@ interface WorldResponse {
     spawnPoint: [number, number, number];
     starterPlots: GeneratedWorldLayout["starterPlots"];
     reservedDistricts: GeneratedWorldLayout["reservedDistricts"];
+    unlockedDistricts: NonNullable<GeneratedWorldLayout["unlockedDistricts"]>;
+    unlockLevels: NonNullable<GeneratedWorldLayout["unlockLevels"]>;
     currentVersion?: number;
   };
   error?: { message: string };
@@ -33,6 +35,9 @@ export async function fetchWorld(): Promise<ClientWorld> {
     spawnPoint: body.data.spawnPoint,
     starterPlots: body.data.starterPlots,
     reservedDistricts: body.data.reservedDistricts,
+    districtRegions: generateDistrictRegions(body.data.worldSeed),
+    unlockedDistricts: body.data.unlockedDistricts,
+    unlockLevels: body.data.unlockLevels,
     currentVersion: body.data.currentVersion,
   };
 }
