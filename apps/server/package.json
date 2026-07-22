@@ -21,7 +21,8 @@
     "@nfc/shared": "workspace:*",
     "@nfc/types": "workspace:*",
     "@nfc/world": "workspace:*",
-    "fastify": "^5.2.1"
+    "fastify": "^5.2.1",
+    "jose": "^5.9.6"
   },
   "devDependencies": {
     "@types/node": "^22.10.7",

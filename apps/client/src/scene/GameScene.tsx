@@ -1,11 +1,19 @@
 import type { GeneratedWorldLayout } from "@nfc/world";
+import type { VehicleState } from "@nfc/types";
 import type { RapierRigidBody } from "@react-three/rapier";
 import { useRef } from "react";
 import { StarterTown } from "./StarterTown";
 import { Vehicle } from "./Vehicle";
 import { FollowCamera } from "./FollowCamera";
+import { RemoteVehicles } from "./RemoteVehicles";
 
-export function GameScene({ layout }: { layout: GeneratedWorldLayout }) {
+export function GameScene({
+  layout,
+  onVehicleState,
+}: {
+  layout: GeneratedWorldLayout;
+  onVehicleState?: (state: VehicleState) => void;
+}) {
   const vehicleRef = useRef<RapierRigidBody>(null);
 
   return (
@@ -20,7 +28,8 @@ export function GameScene({ layout }: { layout: GeneratedWorldLayout }) {
       <ambientLight intensity={0.25} />
 
       <StarterTown layout={layout} />
-      <Vehicle spawn={layout.spawnPoint} bodyRef={vehicleRef} />
+      <Vehicle spawn={layout.spawnPoint} bodyRef={vehicleRef} onState={onVehicleState} />
+      <RemoteVehicles />
       <FollowCamera target={vehicleRef} />
     </>
   );

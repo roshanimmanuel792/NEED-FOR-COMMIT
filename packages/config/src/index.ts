@@ -22,6 +22,15 @@ export const gameplayConfig = {
     /** Construction cycles run on a schedule — not instantly */
     cycleIntervalMinutes: 60,
     minPointsPerCycle: 1,
+    /** Cap BP spent per cycle so growth feels paced */
+    maxPointsPerCycle: 15,
+    maxBuildingLevel: 5,
+    maxRoadLevel: 3,
+    projectCosts: {
+      building_upgrade: 10,
+      road_upgrade: 12,
+      district_unlock: 40,
+    },
   },
 
   starterWorld: {

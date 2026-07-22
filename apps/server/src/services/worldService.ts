@@ -22,6 +22,7 @@ import {
   type BuildingRow,
   type WorldRow,
 } from "../db/repositories.js";
+import { ensureConstructionQueue } from "./constructionService.js";
 
 const log = createLogger("world-service");
 
@@ -35,6 +36,7 @@ export interface LoadedWorld {
     id: string;
     kind: string;
     position: [number, number, number];
+    buildingLevel?: number;
   }>;
   reservedDistricts: DistrictType[];
   unlockedDistricts: DistrictType[];
@@ -51,6 +53,7 @@ function buildingsToPlots(buildings: BuildingRow[]) {
       number,
       number,
     ],
+    buildingLevel: b.building_level,
   }));
 }
 
@@ -82,11 +85,19 @@ function toLoadedWorld(
  * Creates starter town on first call only.
  */
 export async function loadOrCreateWorld(playerId = DEMO_PLAYER_ID): Promise<LoadedWorld> {
-  await ensureDemoPlayer();
+  if (playerId === DEMO_PLAYER_ID) {
+    await ensureDemoPlayer();
+  } else {
+    const progress = await getProgress(playerId);
+    if (!progress) {
+      throw new Error("Player progress missing — complete GitHub login first");
+    }
+  }
 
   const existing = await findWorldByPlayerId(playerId);
   if (existing) {
     log.info(`Loading existing world ${existing.id}`);
+    await ensureConstructionQueue(existing.id);
     const [buildings, districts] = await Promise.all([
       listBuildings(existing.id),
       listDistricts(existing.id),
@@ -128,14 +139,17 @@ export async function loadOrCreateWorld(playerId = DEMO_PLAYER_ID): Promise<Load
     .filter((d) => d.unlocked)
     .map((d) => d.district_type);
 
+  await ensureConstructionQueue(world.id);
   return toLoadedWorld(world, buildings, unlocked);
 }
 
 export async function loadProgression(playerId = DEMO_PLAYER_ID) {
-  await ensureDemoPlayer();
+  if (playerId === DEMO_PLAYER_ID) {
+    await ensureDemoPlayer();
+  }
   const progress = await getProgress(playerId);
   if (!progress) {
-    throw new Error("Developer progress missing after ensureDemoPlayer");
+    throw new Error("Developer progress missing");
   }
   return progress;
 }

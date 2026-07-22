@@ -13,6 +13,7 @@ export interface StarterPlot {
   id: string;
   kind: string;
   position: [number, number, number];
+  buildingLevel?: number;
 }
 
 export interface GeneratedWorldLayout {

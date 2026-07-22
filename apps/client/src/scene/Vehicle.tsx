@@ -4,8 +4,9 @@ import {
   type RapierRigidBody,
   useRapier,
 } from "@react-three/rapier";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type MutableRefObject } from "react";
 import * as THREE from "three";
+import type { VehicleState } from "@nfc/types";
 import { useVehicleStore } from "../state/vehicleStore";
 
 const FORWARD = new THREE.Vector3();
@@ -16,14 +17,17 @@ const UP = new THREE.Vector3(0, 1, 0);
 export function Vehicle({
   spawn,
   bodyRef,
+  onState,
 }: {
   spawn: [number, number, number];
-  bodyRef: React.RefObject<RapierRigidBody | null>;
+  bodyRef: MutableRefObject<RapierRigidBody | null>;
+  onState?: (state: VehicleState) => void;
 }) {
   const localRef = useRef<RapierRigidBody>(null);
   const keys = useRef({ up: false, down: false, left: false, right: false });
   const setSpeed = useVehicleStore((s) => s.setSpeed);
   const { rapier, world } = useRapier();
+  const networkTimer = useRef(0);
 
   useEffect(() => {
     const onDown = (e: KeyboardEvent) => mapKey(e.code, true);
@@ -93,6 +97,24 @@ export function Vehicle({
     if (speed > maxSpeed) {
       const scale = maxSpeed / speed;
       body.setLinvel({ x: linvel.x * scale, y: linvel.y, z: linvel.z * scale }, true);
+    }
+
+    if (onState) {
+      networkTimer.current += dt;
+      if (networkTimer.current >= 0.05) {
+        networkTimer.current = 0;
+        const t = body.translation();
+        const r = body.rotation();
+        const v = body.linvel();
+        onState({
+          position: [t.x, t.y, t.z],
+          rotation: [r.x, r.y, r.z, r.w],
+          velocity: [v.x, v.y, v.z],
+          steering: steer,
+          brake: keys.current.down ? 1 : 0,
+          throttle: keys.current.up ? 1 : 0,
+        });
+      }
     }
   });
 

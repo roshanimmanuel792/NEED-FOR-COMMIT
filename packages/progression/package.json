@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@nfc/config": "workspace:*",
+    "@nfc/github": "workspace:*",
     "@nfc/types": "workspace:*"
   },
   "devDependencies": {

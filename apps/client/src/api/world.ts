@@ -1,28 +1,38 @@
 import type { GeneratedWorldLayout } from "@nfc/world";
+import { authHeaders } from "../auth/session";
 
 const API = import.meta.env.VITE_API_URL ?? "/api/v1";
 
 interface WorldResponse {
   success: boolean;
   data?: {
+    id: string;
     worldSeed: number;
     spawnPoint: [number, number, number];
     starterPlots: GeneratedWorldLayout["starterPlots"];
     reservedDistricts: GeneratedWorldLayout["reservedDistricts"];
+    currentVersion?: number;
   };
   error?: { message: string };
 }
 
-export async function fetchWorld(): Promise<GeneratedWorldLayout> {
-  const res = await fetch(`${API}/world`);
+export type ClientWorld = GeneratedWorldLayout & {
+  id: string;
+  currentVersion?: number;
+};
+
+export async function fetchWorld(): Promise<ClientWorld> {
+  const res = await fetch(`${API}/world`, { headers: authHeaders() });
   const body = (await res.json()) as WorldResponse;
   if (!body.success || !body.data) {
     throw new Error(body.error?.message ?? "World request failed");
   }
   return {
+    id: body.data.id,
     seed: body.data.worldSeed,
     spawnPoint: body.data.spawnPoint,
     starterPlots: body.data.starterPlots,
     reservedDistricts: body.data.reservedDistricts,
+    currentVersion: body.data.currentVersion,
   };
 }

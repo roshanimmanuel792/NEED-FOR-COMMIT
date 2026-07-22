@@ -104,6 +104,9 @@ importers:
       fastify:
         specifier: ^5.2.1
         version: 5.10.0
+      jose:
+        specifier: ^5.9.6
+        version: 5.10.0
     devDependencies:
       '@types/node':
         specifier: ^22.10.7
@@ -199,6 +202,9 @@ importers:
       '@nfc/config':
         specifier: workspace:*
         version: link:../config
+      '@nfc/github':
+        specifier: workspace:*
+        version: link:../github
       '@nfc/types':
         specifier: workspace:*
         version: link:../types
@@ -1173,6 +1179,9 @@ packages:
     resolution: {integrity: sha512-fXtDA0X0t0eBYAGLVM5YsgJGsJ5jEmqZEPrGbzdf5awjv0xE7nqv3TVnvtUF060Tkes15DbDAKW/I48vsb6SyA==}
     peerDependencies:
       react: '>=18.0'
+
+  jose@5.10.0:
+    resolution: {integrity: sha512-s+3Al/p9g32Iq+oqXxkW//7jk2Vig6FF1CFqzVXoTUXt2qz89YWbL+OwS17NFYEvxC35n0FKeGO2LGYSxeM2Gg==}
 
   js-tokens@4.0.0:
     resolution: {integrity: sha512-RdJUflcE3cUzKiMqQgsCu06FPu9UdIJO0beYbPhHN4k6apgJtifcoCtT9bcxOpYBtpD2kCM6Sbzg4CausW/PKQ==}
@@ -2509,6 +2518,8 @@ snapshots:
       react: 18.3.1
     transitivePeerDependencies:
       - '@types/react'
+
+  jose@5.10.0: {}
 
   js-tokens@4.0.0: {}
 

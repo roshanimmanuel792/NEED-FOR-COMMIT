@@ -8,11 +8,23 @@ export type ClientMessage =
   | { type: "LeaveWorld" }
   | { type: "MoveVehicle"; state: VehicleState; seq: number };
 
+export type RemotePlayer = {
+  playerId: string;
+  displayName: string;
+};
+
 export type ServerMessage =
   | { type: "Authenticated"; playerId: string }
+  | {
+      type: "WorldSnapshot";
+      worldId: string;
+      hostPlayerId: string;
+      players: RemotePlayer[];
+    }
   | { type: "PlayerJoined"; playerId: string; displayName: string }
   | { type: "PlayerLeft"; playerId: string }
   | { type: "VehiclePosition"; playerId: string; state: VehicleState; seq: number }
+  | { type: "HostDisconnected"; worldId: string }
   | { type: "WorldUpdated"; version: number }
   | { type: "ConstructionCompleted"; projectType: string; targetEntity: string }
   | { type: "Error"; code: string; message: string };

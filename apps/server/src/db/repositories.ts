@@ -2,7 +2,9 @@
  * Server repositories — SQL only lives here (docs/ARCHITECTURE.md).
  */
 
-import { query, withTransaction } from "@nfc/db";
+import { query, withTransaction, type PoolClient } from "@nfc/db";
+import { gameplayConfig } from "@nfc/config";
+import { levelFromXp } from "@nfc/progression";
 import type { DistrictType } from "@nfc/types";
 
 export const DEMO_PLAYER_ID = "00000000-0000-4000-8000-000000000001";
@@ -81,6 +83,276 @@ export async function ensureDemoPlayer(): Promise<PlayerRow> {
     );
 
     return player.rows[0]!;
+  });
+}
+
+export interface GitHubAccountRow {
+  id: string;
+  player_id: string;
+  github_user_id: string;
+  username: string;
+  oauth_reference: string | null;
+  connected_at: Date;
+}
+
+export interface RepositoryRow {
+  id: string;
+  player_id: string;
+  github_repository_id: string;
+  name: string;
+  visibility: "public" | "private";
+  created_at: Date;
+}
+
+export async function findGitHubAccountByGithubUserId(
+  githubUserId: number,
+): Promise<GitHubAccountRow | null> {
+  const result = await query<GitHubAccountRow>(
+    "SELECT * FROM github_accounts WHERE github_user_id = $1",
+    [githubUserId],
+  );
+  return result.rows[0] ?? null;
+}
+
+export async function findGitHubAccountByPlayerId(
+  playerId: string,
+): Promise<GitHubAccountRow | null> {
+  const result = await query<GitHubAccountRow>(
+    "SELECT * FROM github_accounts WHERE player_id = $1",
+    [playerId],
+  );
+  return result.rows[0] ?? null;
+}
+
+export async function upsertPlayerFromGitHub(input: {
+  username: string;
+  displayName: string;
+  avatarUrl: string | null;
+  githubUserId: number;
+  encryptedOAuthReference: string;
+}): Promise<{ player: PlayerRow; created: boolean }> {
+  return withTransaction(async (client) => {
+    const existingAccount = await client.query<GitHubAccountRow>(
+      "SELECT * FROM github_accounts WHERE github_user_id = $1 FOR UPDATE",
+      [input.githubUserId],
+    );
+
+    if (existingAccount.rows[0]) {
+      const playerId = existingAccount.rows[0].player_id;
+      const player = await client.query<PlayerRow>(
+        `UPDATE players
+         SET username = $2,
+             display_name = $3,
+             avatar_url = $4,
+             updated_at = NOW()
+         WHERE id = $1
+         RETURNING *`,
+        [playerId, input.username, input.displayName, input.avatarUrl],
+      );
+
+      await client.query(
+        `UPDATE github_accounts
+         SET username = $2, oauth_reference = $3, connected_at = NOW()
+         WHERE player_id = $1`,
+        [playerId, input.username, input.encryptedOAuthReference],
+      );
+
+      return { player: player.rows[0]!, created: false };
+    }
+
+    const player = await client.query<PlayerRow>(
+      `INSERT INTO players (username, display_name, avatar_url)
+       VALUES ($1, $2, $3)
+       RETURNING *`,
+      [input.username, input.displayName, input.avatarUrl],
+    );
+    const playerRow = player.rows[0]!;
+
+    await client.query(
+      `INSERT INTO developer_progress (player_id) VALUES ($1)`,
+      [playerRow.id],
+    );
+
+    await client.query(
+      `INSERT INTO github_accounts (player_id, github_user_id, username, oauth_reference)
+       VALUES ($1, $2, $3, $4)`,
+      [playerRow.id, input.githubUserId, input.username, input.encryptedOAuthReference],
+    );
+
+    return { player: playerRow, created: true };
+  });
+}
+
+export async function listRepositories(playerId: string): Promise<RepositoryRow[]> {
+  const result = await query<RepositoryRow>(
+    `SELECT * FROM repositories
+     WHERE player_id = $1
+     ORDER BY created_at DESC`,
+    [playerId],
+  );
+  return result.rows;
+}
+
+export async function upsertRepositories(
+  playerId: string,
+  repos: Array<{ githubRepositoryId: number; name: string; visibility: "public" | "private" }>,
+): Promise<number> {
+  let upserted = 0;
+  for (const repo of repos) {
+    await query(
+      `INSERT INTO repositories (player_id, github_repository_id, name, visibility)
+       VALUES ($1, $2, $3, $4)
+       ON CONFLICT (player_id, github_repository_id)
+       DO UPDATE SET name = EXCLUDED.name, visibility = EXCLUDED.visibility`,
+      [playerId, repo.githubRepositoryId, repo.name, repo.visibility],
+    );
+    upserted += 1;
+  }
+  return upserted;
+}
+
+export async function clearGitHubOAuthReference(playerId: string): Promise<void> {
+  await query(
+    `UPDATE github_accounts SET oauth_reference = NULL WHERE player_id = $1`,
+    [playerId],
+  );
+}
+
+export interface SessionRow {
+  id: string;
+  player_id: string;
+  start_time: Date;
+  end_time: Date;
+  quality_score: number;
+  processed_at: Date | null;
+}
+
+export async function listConnectedGitHubAccounts(): Promise<GitHubAccountRow[]> {
+  const result = await query<GitHubAccountRow>(
+    `SELECT * FROM github_accounts
+     WHERE oauth_reference IS NOT NULL
+     ORDER BY connected_at DESC`,
+  );
+  return result.rows;
+}
+
+export async function getLatestSession(playerId: string): Promise<SessionRow | null> {
+  const result = await query<SessionRow>(
+    `SELECT * FROM sessions
+     WHERE player_id = $1
+     ORDER BY end_time DESC
+     LIMIT 1`,
+    [playerId],
+  );
+  return result.rows[0] ?? null;
+}
+
+export async function listSessions(
+  playerId: string,
+  limit = 20,
+): Promise<SessionRow[]> {
+  const result = await query<SessionRow>(
+    `SELECT * FROM sessions
+     WHERE player_id = $1
+     ORDER BY end_time DESC
+     LIMIT $2`,
+    [playerId, limit],
+  );
+  return result.rows;
+}
+
+export async function getSessionById(
+  playerId: string,
+  sessionId: string,
+): Promise<SessionRow | null> {
+  const result = await query<SessionRow>(
+    `SELECT * FROM sessions WHERE id = $1 AND player_id = $2`,
+    [sessionId, playerId],
+  );
+  return result.rows[0] ?? null;
+}
+
+/** Returns true if a processed session already exists overlapping this UTC day. */
+export async function hasProcessedSessionOnDay(
+  playerId: string,
+  day: Date,
+): Promise<boolean> {
+  const result = await query<{ exists: boolean }>(
+    `SELECT EXISTS (
+       SELECT 1 FROM sessions
+       WHERE player_id = $1
+         AND processed_at IS NOT NULL
+         AND end_time::date = $2::date
+     ) AS exists`,
+    [playerId, day.toISOString()],
+  );
+  return Boolean(result.rows[0]?.exists);
+}
+
+export async function recordSessionAndAward(input: {
+  playerId: string;
+  startTime: Date;
+  endTime: Date;
+  qualityScore: number;
+  developerXp: number;
+  buildPoints: number;
+}): Promise<{ session: SessionRow; progress: ProgressRow } | null> {
+  return withTransaction(async (client) => {
+    // Serialize awards per player — prevents StrictMode / double-click races
+    await client.query(
+      `SELECT pg_advisory_xact_lock(hashtext($1))`,
+      [input.playerId],
+    );
+
+    const existing = await client.query<{ exists: boolean }>(
+      `SELECT EXISTS (
+         SELECT 1 FROM sessions
+         WHERE player_id = $1
+           AND processed_at IS NOT NULL
+           AND end_time::date = CURRENT_DATE
+       ) AS exists`,
+      [input.playerId],
+    );
+    if (existing.rows[0]?.exists) {
+      return null;
+    }
+
+    const progressResult = await client.query<ProgressRow>(
+      `SELECT * FROM developer_progress WHERE player_id = $1 FOR UPDATE`,
+      [input.playerId],
+    );
+    const current = progressResult.rows[0];
+    if (!current) {
+      throw new Error("Developer progress missing");
+    }
+
+    const newXp = current.developer_xp + input.developerXp;
+    const newBp = current.build_points + input.buildPoints;
+    const newLevel = levelFromXp(newXp);
+
+    const session = await client.query<SessionRow>(
+      `INSERT INTO sessions (player_id, start_time, end_time, quality_score, processed_at)
+       VALUES ($1, $2, $3, $4, NOW())
+       RETURNING *`,
+      [input.playerId, input.startTime, input.endTime, input.qualityScore],
+    );
+
+    const progress = await client.query<ProgressRow>(
+      `UPDATE developer_progress
+       SET developer_xp = $2,
+           build_points = $3,
+           developer_level = $4,
+           lifetime_sessions = lifetime_sessions + 1,
+           updated_at = NOW()
+       WHERE player_id = $1
+       RETURNING *`,
+      [input.playerId, newXp, newBp, newLevel],
+    );
+
+    return {
+      session: session.rows[0]!,
+      progress: progress.rows[0]!,
+    };
   });
 }
 
@@ -204,4 +476,283 @@ export async function createWorld(input: CreateWorldInput): Promise<WorldRow> {
 
     return worldRow;
   });
+}
+
+export async function listAllWorlds(): Promise<WorldRow[]> {
+  const result = await query<WorldRow>("SELECT * FROM worlds ORDER BY created_at ASC");
+  return result.rows;
+}
+
+export async function countActiveConstruction(worldId: string): Promise<number> {
+  const result = await query<{ count: string }>(
+    `SELECT COUNT(*)::text AS count FROM construction_queue
+     WHERE world_id = $1 AND status IN ('queued', 'in_progress')`,
+    [worldId],
+  );
+  return Number(result.rows[0]?.count ?? 0);
+}
+
+export async function enqueueConstructionProject(input: {
+  worldId: string;
+  projectType: string;
+  targetEntity: string;
+  requiredPoints: number;
+}): Promise<ConstructionRow> {
+  const result = await query<ConstructionRow>(
+    `INSERT INTO construction_queue (
+       world_id, project_type, target_entity, required_points, current_points, status
+     ) VALUES ($1, $2, $3, $4, 0, 'queued')
+     RETURNING id, world_id, project_type, target_entity,
+               required_points, current_points, status`,
+    [input.worldId, input.projectType, input.targetEntity, input.requiredPoints],
+  );
+  return result.rows[0]!;
+}
+
+export async function findBuildingByPlot(
+  worldId: string,
+  plotId: string,
+): Promise<BuildingRow | null> {
+  const result = await query<BuildingRow>(
+    `SELECT * FROM buildings WHERE world_id = $1 AND plot_id = $2`,
+    [worldId, plotId],
+  );
+  return result.rows[0] ?? null;
+}
+
+export async function listRoads(worldId: string) {
+  const result = await query<{
+    id: string;
+    world_id: string;
+    road_type: string;
+    upgrade_level: number;
+  }>(`SELECT * FROM roads WHERE world_id = $1 ORDER BY road_type`, [worldId]);
+  return result.rows;
+}
+
+export interface ConstructionCycleResult {
+  worldId: string;
+  playerId: string;
+  spentPoints: number;
+  completedProjects: string[];
+  remainingBuildPoints: number;
+  worldVersion: number;
+}
+
+/**
+ * One construction cycle for a world — docs/SYSTEM_DESIGN.md Construction Cycle.
+ * Spends banked Build Points into the queue and applies completed work.
+ */
+export async function runConstructionCycleForWorld(
+  worldId: string,
+  playerId: string,
+  spendBudget: number,
+): Promise<ConstructionCycleResult> {
+  return withTransaction(async (client) => {
+    await client.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [
+      `construction:${worldId}`,
+    ]);
+
+    const progressResult = await client.query<ProgressRow>(
+      `SELECT * FROM developer_progress WHERE player_id = $1 FOR UPDATE`,
+      [playerId],
+    );
+    const progress = progressResult.rows[0];
+    if (!progress) {
+      throw new Error("Developer progress missing");
+    }
+
+    const worldResult = await client.query<WorldRow>(
+      `SELECT * FROM worlds WHERE id = $1 FOR UPDATE`,
+      [worldId],
+    );
+    const world = worldResult.rows[0];
+    if (!world) {
+      throw new Error("World missing");
+    }
+
+    let available = progress.build_points;
+    let budget = Math.min(spendBudget, available);
+    let spent = 0;
+    const completedProjects: string[] = [];
+
+    const projects = await client.query<ConstructionRow>(
+      `SELECT id, world_id, project_type, target_entity,
+              required_points, current_points, status
+       FROM construction_queue
+       WHERE world_id = $1 AND status IN ('queued', 'in_progress')
+       ORDER BY
+         CASE project_type
+           WHEN 'building_upgrade' THEN 0
+           WHEN 'road_upgrade' THEN 1
+           WHEN 'district_unlock' THEN 2
+           ELSE 3
+         END,
+         CASE status WHEN 'in_progress' THEN 0 ELSE 1 END,
+         current_points DESC,
+         id ASC
+       FOR UPDATE`,
+      [worldId],
+    );
+
+    for (const project of projects.rows) {
+      if (budget <= 0) break;
+
+      const needed = project.required_points - project.current_points;
+      if (needed <= 0) continue;
+
+      const apply = Math.min(budget, needed);
+      const nextPoints = project.current_points + apply;
+      const completed = nextPoints >= project.required_points;
+
+      await client.query(
+        `UPDATE construction_queue
+         SET current_points = $2,
+             status = $3
+         WHERE id = $1`,
+        [
+          project.id,
+          completed ? project.required_points : nextPoints,
+          completed ? "completed" : "in_progress",
+        ],
+      );
+
+      budget -= apply;
+      spent += apply;
+      available -= apply;
+
+      if (completed) {
+        completedProjects.push(`${project.project_type}:${project.target_entity}`);
+        await applyCompletedProject(client, {
+          worldId,
+          playerId,
+          projectType: project.project_type,
+          targetEntity: project.target_entity,
+          developerLevel: progress.developer_level,
+        });
+      }
+    }
+
+    if (spent > 0) {
+      await client.query(
+        `UPDATE developer_progress
+         SET build_points = $2, updated_at = NOW()
+         WHERE player_id = $1`,
+        [playerId, available],
+      );
+    }
+
+    let version = world.current_version;
+    if (completedProjects.length > 0 || spent > 0) {
+      const bumped = await client.query<WorldRow>(
+        `UPDATE worlds SET current_version = current_version + 1
+         WHERE id = $1
+         RETURNING *`,
+        [worldId],
+      );
+      version = bumped.rows[0]!.current_version;
+    }
+
+    return {
+      worldId,
+      playerId,
+      spentPoints: spent,
+      completedProjects,
+      remainingBuildPoints: available,
+      worldVersion: version,
+    };
+  });
+}
+
+async function applyCompletedProject(
+  client: PoolClient,
+  input: {
+    worldId: string;
+    playerId: string;
+    projectType: string;
+    targetEntity: string;
+    developerLevel: number;
+  },
+): Promise<void> {
+  if (input.projectType === "building_upgrade") {
+    const building = await client.query<BuildingRow>(
+      `SELECT * FROM buildings WHERE world_id = $1 AND plot_id = $2 FOR UPDATE`,
+      [input.worldId, input.targetEntity],
+    );
+    const row = building.rows[0];
+    if (!row) return;
+    if (row.building_level >= gameplayConfig.construction.maxBuildingLevel) return;
+
+    await client.query(
+      `UPDATE buildings
+       SET building_level = building_level + 1,
+           construction_state = 'completed'
+       WHERE id = $1`,
+      [row.id],
+    );
+
+    const nextLevel = row.building_level + 1;
+    if (nextLevel < gameplayConfig.construction.maxBuildingLevel) {
+      await client.query(
+        `INSERT INTO construction_queue (
+           world_id, project_type, target_entity, required_points, current_points, status
+         ) VALUES ($1, 'building_upgrade', $2, $3, 0, 'queued')`,
+        [
+          input.worldId,
+          input.targetEntity,
+          gameplayConfig.construction.projectCosts.building_upgrade * nextLevel,
+        ],
+      );
+    }
+    return;
+  }
+
+  if (input.projectType === "road_upgrade") {
+    const road = await client.query<{
+      id: string;
+      upgrade_level: number;
+    }>(
+      `SELECT id, upgrade_level FROM roads
+       WHERE world_id = $1 AND road_type = $2 FOR UPDATE`,
+      [input.worldId, input.targetEntity],
+    );
+    const row = road.rows[0];
+    if (!row) return;
+    if (row.upgrade_level >= gameplayConfig.construction.maxRoadLevel) return;
+
+    await client.query(
+      `UPDATE roads SET upgrade_level = upgrade_level + 1 WHERE id = $1`,
+      [row.id],
+    );
+
+    const nextLevel = row.upgrade_level + 1;
+    if (nextLevel < gameplayConfig.construction.maxRoadLevel) {
+      await client.query(
+        `INSERT INTO construction_queue (
+           world_id, project_type, target_entity, required_points, current_points, status
+         ) VALUES ($1, 'road_upgrade', $2, $3, 0, 'queued')`,
+        [
+          input.worldId,
+          input.targetEntity,
+          gameplayConfig.construction.projectCosts.road_upgrade * nextLevel,
+        ],
+      );
+    }
+    return;
+  }
+
+  if (input.projectType === "district_unlock") {
+    const required =
+      gameplayConfig.districtUnlockLevels[
+        input.targetEntity as keyof typeof gameplayConfig.districtUnlockLevels
+      ] ?? 999;
+    if (input.developerLevel < required) return;
+
+    await client.query(
+      `UPDATE districts
+       SET unlocked = TRUE, unlock_time = NOW()
+       WHERE world_id = $1 AND district_type = $2 AND unlocked = FALSE`,
+      [input.worldId, input.targetEntity],
+    );
+  }
 }

@@ -22,6 +22,15 @@ pnpm dev
 - Client: http://localhost:5173  
 - API: http://localhost:3000/api/v1/health  
 
+### GitHub OAuth (Phase 3)
+
+1. Create an OAuth App at https://github.com/settings/developers  
+2. Homepage URL: `http://localhost:5173`  
+3. Authorization callback URL: `http://localhost:3000/api/v1/auth/github/callback`  
+4. Put Client ID + Secret in `.env` as `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET`  
+5. Restart the server  
+
+Without OAuth credentials, use **Continue as demo** on the login screen.
 
 ## Monorepo
 
