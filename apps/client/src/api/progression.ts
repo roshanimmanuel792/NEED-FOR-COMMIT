@@ -23,18 +23,25 @@ export async function fetchProgression(): Promise<ProgressionData> {
   return body.data;
 }
 
-export async function analyzeSessionNow(): Promise<unknown> {
+export interface SessionAnalysisResult {
+  status: "awarded" | "empty" | "already_processed" | "no_github";
+  qualityScore?: number;
+  developerXp?: number;
+  buildPoints?: number;
+}
+
+export async function analyzeSessionNow(): Promise<SessionAnalysisResult | null> {
   const res = await fetch(`${API}/sessions/analyze/now`, {
     method: "POST",
     headers: authHeaders(),
   });
   const body = (await res.json()) as {
     success: boolean;
-    data?: unknown;
+    data?: SessionAnalysisResult;
     error?: { message: string };
   };
   if (!body.success) {
     throw new Error(body.error?.message ?? "Session analysis failed");
   }
-  return body.data;
+  return body.data ?? null;
 }

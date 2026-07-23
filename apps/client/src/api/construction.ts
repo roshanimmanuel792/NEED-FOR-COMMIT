@@ -31,18 +31,27 @@ export async function fetchConstruction(): Promise<ConstructionData> {
   return body.data;
 }
 
-export async function runConstructionCycle(): Promise<unknown> {
+export interface CycleResult {
+  worldId: string;
+  playerId: string;
+  spentPoints: number;
+  completedProjects: string[];
+  remainingBuildPoints: number;
+  worldVersion: number;
+}
+
+export async function runConstructionCycle(): Promise<CycleResult | null> {
   const res = await fetch(`${API}/construction/cycle/demo`, {
     method: "POST",
     headers: authHeaders(),
   });
   const body = (await res.json()) as {
     success: boolean;
-    data?: unknown;
+    data?: CycleResult | null;
     error?: { message: string };
   };
   if (!body.success) {
     throw new Error(body.error?.message ?? "Construction cycle failed");
   }
-  return body.data;
+  return body.data ?? null;
 }

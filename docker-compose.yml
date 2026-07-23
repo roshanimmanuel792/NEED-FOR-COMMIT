@@ -17,5 +17,46 @@ services:
       timeout: 5s
       retries: 10
 
+  api:
+    build:
+      context: .
+      dockerfile: apps/server/Dockerfile
+    container_name: nfc-api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://nfc:nfc@postgres:5432/need_for_commits
+      PORT: "3000"
+      # Set these for GitHub login in a full deployment:
+      # GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET, GITHUB_CALLBACK_URL,
+      # JWT_SECRET, CLIENT_URL, INTERNAL_JOB_SECRET
+    ports:
+      - "3000:3000"
+
+  worker:
+    build:
+      context: .
+      dockerfile: apps/worker/Dockerfile
+    container_name: nfc-worker
+    restart: unless-stopped
+    depends_on:
+      - api
+    environment:
+      API_INTERNAL_URL: http://api:3000
+      # INTERNAL_JOB_SECRET must match the api service
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/client/Dockerfile
+    container_name: nfc-web
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - "8080:80"
+
 volumes:
   nfc_pg_data:

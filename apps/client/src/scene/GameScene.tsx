@@ -10,9 +10,11 @@ import { RemoteVehicles } from "./RemoteVehicles";
 export function GameScene({
   layout,
   onVehicleState,
+  growthPlots,
 }: {
   layout: GeneratedWorldLayout;
   onVehicleState?: (state: VehicleState) => void;
+  growthPlots?: Set<string>;
 }) {
   const vehicleRef = useRef<RapierRigidBody>(null);
 
@@ -33,7 +35,7 @@ export function GameScene({
       />
       <ambientLight intensity={0.32} />
 
-      <StarterTown layout={layout} />
+      <StarterTown layout={layout} growthPlots={growthPlots} />
       <Vehicle spawn={layout.spawnPoint} bodyRef={vehicleRef} onState={onVehicleState} />
       <RemoteVehicles />
       <FollowCamera target={vehicleRef} />

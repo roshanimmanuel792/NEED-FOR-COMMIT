@@ -9,11 +9,13 @@ export interface RemoteDriver {
 
 interface MultiplayerStore {
   connected: boolean;
+  reconnecting: boolean;
   worldId: string | null;
   hostPlayerId: string | null;
   localPlayerId: string | null;
   remotes: Record<string, RemoteDriver>;
   setConnected: (connected: boolean) => void;
+  setReconnecting: (reconnecting: boolean) => void;
   setSession: (input: {
     worldId: string;
     hostPlayerId: string;
@@ -28,11 +30,13 @@ interface MultiplayerStore {
 
 export const useMultiplayerStore = create<MultiplayerStore>((set) => ({
   connected: false,
+  reconnecting: false,
   worldId: null,
   hostPlayerId: null,
   localPlayerId: null,
   remotes: {},
   setConnected: (connected) => set({ connected }),
+  setReconnecting: (reconnecting) => set({ reconnecting }),
   setSession: ({ worldId, hostPlayerId, localPlayerId, players }) =>
     set({
       worldId,
@@ -81,6 +85,7 @@ export const useMultiplayerStore = create<MultiplayerStore>((set) => ({
   reset: () =>
     set({
       connected: false,
+      reconnecting: false,
       worldId: null,
       hostPlayerId: null,
       localPlayerId: null,

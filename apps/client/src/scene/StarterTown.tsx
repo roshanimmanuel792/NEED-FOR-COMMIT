@@ -3,9 +3,16 @@ import { RigidBody } from "@react-three/rapier";
 import { Html } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
 import { useRef } from "react";
+import * as THREE from "three";
 import { WorldDistricts } from "./WorldDistricts";
 
-export function StarterTown({ layout }: { layout: GeneratedWorldLayout }) {
+export function StarterTown({
+  layout,
+  growthPlots,
+}: {
+  layout: GeneratedWorldLayout;
+  growthPlots?: Set<string>;
+}) {
   return (
     <group>
       {/* Solid ground — never transparent */}
@@ -37,6 +44,12 @@ export function StarterTown({ layout }: { layout: GeneratedWorldLayout }) {
         />
       ))}
 
+      {layout.starterPlots
+        .filter((plot) => growthPlots?.has(plot.id))
+        .map((plot) => (
+          <GrowthBeacon key={`growth-${plot.id}`} position={plot.position} />
+        ))}
+
       {TREE_SPOTS.map(([x, z], i) => (
         <Tree key={i} position={[x, 0, z]} scale={0.85 + (i % 3) * 0.15} />
       ))}
@@ -48,20 +61,113 @@ export function StarterTown({ layout }: { layout: GeneratedWorldLayout }) {
   );
 }
 
+/** Pulsing marker over a freshly upgraded building — "this just grew" */
+function GrowthBeacon({ position }: { position: [number, number, number] }) {
+  const ringRef = useRef<THREE.Mesh>(null);
+  const beamRef = useRef<THREE.Mesh>(null);
+
+  useFrame(({ clock }) => {
+    const t = clock.getElapsedTime();
+    const pulse = 1 + Math.sin(t * 3) * 0.12;
+    if (ringRef.current) {
+      ringRef.current.scale.setScalar(pulse);
+      const mat = ringRef.current.material as THREE.MeshStandardMaterial;
+      mat.emissiveIntensity = 0.7 + Math.sin(t * 3) * 0.35;
+    }
+    if (beamRef.current) {
+      const mat = beamRef.current.material as THREE.MeshBasicMaterial;
+      mat.opacity = 0.22 + Math.sin(t * 2.2) * 0.08;
+    }
+  });
+
+  return (
+    <group position={[position[0], 0, position[2]]}>
+      <mesh ref={ringRef} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.08, 0]}>
+        <ringGeometry args={[4.6, 5.4, 40]} />
+        <meshStandardMaterial
+          color="#ffd166"
+          emissive="#ffb347"
+          emissiveIntensity={0.8}
+          side={THREE.DoubleSide}
+        />
+      </mesh>
+      <mesh ref={beamRef} position={[0, 14, 0]}>
+        <cylinderGeometry args={[0.5, 1.4, 28, 16, 1, true]} />
+        <meshBasicMaterial
+          color="#ffd166"
+          transparent
+          opacity={0.25}
+          side={THREE.DoubleSide}
+          depthWrite={false}
+        />
+      </mesh>
+      <pointLight position={[0, 8, 0]} color="#ffcf6e" intensity={18} distance={26} />
+    </group>
+  );
+}
+
 function TownRoads() {
   return (
     <group>
       {/* Main N/S avenue */}
       <RoadStrip center={[0, 0.03, -10]} size={[12, 100]} />
       <LaneMark center={[0, 0.04, -10]} size={[0.22, 96]} />
+      {/* Road edge lines */}
+      <EdgeLine center={[-5.6, 0.04, -10]} size={[0.14, 96]} />
+      <EdgeLine center={[5.6, 0.04, -10]} size={[0.14, 96]} />
       {/* Cross street */}
       <RoadStrip center={[0, 0.03, -20]} size={[72, 10]} rotation={Math.PI / 2} />
+      {/* Crosswalk where the streets meet */}
+      {[-4.4, -3.2, -2, -0.8, 0.4, 1.6, 2.8, 4].map((dx) => (
+        <mesh
+          key={dx}
+          receiveShadow
+          position={[dx, 0.045, -13.6]}
+          rotation={[-Math.PI / 2, 0, 0]}
+        >
+          <planeGeometry args={[0.7, 2.4]} />
+          <meshStandardMaterial color="#dfe5ea" roughness={0.65} />
+        </mesh>
+      ))}
       {/* Sidewalks */}
       <Sidewalk center={[-8, 0.035, -10]} size={[3.2, 90]} />
       <Sidewalk center={[8, 0.035, -10]} size={[3.2, 90]} />
       <Sidewalk center={[0, 0.035, -27]} size={[68, 2.6]} />
       <Sidewalk center={[0, 0.035, -13]} size={[68, 2.6]} />
+      {/* Raised curbs between road and sidewalk (visual, no collider) */}
+      <Curb center={[-6.3, 0.09, -10]} size={[0.35, 0.18, 90]} />
+      <Curb center={[6.3, 0.09, -10]} size={[0.35, 0.18, 90]} />
     </group>
+  );
+}
+
+function EdgeLine({
+  center,
+  size,
+}: {
+  center: [number, number, number];
+  size: [number, number];
+}) {
+  return (
+    <mesh receiveShadow position={center} rotation={[-Math.PI / 2, 0, 0]}>
+      <planeGeometry args={size} />
+      <meshStandardMaterial color="#c9cdd4" roughness={0.7} />
+    </mesh>
+  );
+}
+
+function Curb({
+  center,
+  size,
+}: {
+  center: [number, number, number];
+  size: [number, number, number];
+}) {
+  return (
+    <mesh castShadow receiveShadow position={center}>
+      <boxGeometry args={size} />
+      <meshStandardMaterial color="#9aa1ab" roughness={0.85} />
+    </mesh>
   );
 }
 
@@ -138,6 +244,10 @@ function Building({
         repositoryName={repositoryName}
       />
     );
+  }
+
+  if (kind === "garage") {
+    return <StarterGarage position={position} level={level} />;
   }
 
   const palette = STARTER_PALETTE[kind] ?? {
@@ -327,6 +437,111 @@ function RepositoryLabel({
         <strong>{name}</strong>
       </div>
     </Html>
+  );
+}
+
+/**
+ * The player's garage — a drive-in home base, not a box.
+ * Open bay faces the spawn point so you start your session "leaving the garage".
+ */
+function StarterGarage({
+  position,
+  level,
+}: {
+  position: [number, number, number];
+  level: number;
+}) {
+  const w = 8.4;
+  const d = 7;
+  const h = 3.9 + Math.max(0, level - 1) * 0.6;
+  const wall = "#4f74a8";
+  const trim = "#243248";
+
+  return (
+    <group position={position}>
+      {/* Shell with a real opening — each mesh gets its own cuboid collider */}
+      <RigidBody type="fixed" colliders="cuboid">
+        {/* Back wall */}
+        <mesh castShadow receiveShadow position={[0, h / 2, -d / 2 + 0.15]}>
+          <boxGeometry args={[w, h, 0.3]} />
+          <meshStandardMaterial color={wall} roughness={0.7} />
+        </mesh>
+        {/* Side walls */}
+        <mesh castShadow receiveShadow position={[-w / 2 + 0.15, h / 2, 0]}>
+          <boxGeometry args={[0.3, h, d]} />
+          <meshStandardMaterial color={wall} roughness={0.7} />
+        </mesh>
+        <mesh castShadow receiveShadow position={[w / 2 - 0.15, h / 2, 0]}>
+          <boxGeometry args={[0.3, h, d]} />
+          <meshStandardMaterial color={wall} roughness={0.7} />
+        </mesh>
+        {/* Roof */}
+        <mesh castShadow receiveShadow position={[0, h + 0.15, 0]}>
+          <boxGeometry args={[w + 0.5, 0.3, d + 0.5]} />
+          <meshStandardMaterial color={trim} roughness={0.8} />
+        </mesh>
+        {/* Header above the bay opening */}
+        <mesh castShadow position={[0, h - 0.45, d / 2 - 0.15]}>
+          <boxGeometry args={[w, 0.9, 0.3]} />
+          <meshStandardMaterial color={wall} roughness={0.7} />
+        </mesh>
+        {/* Workbench along the back wall */}
+        <mesh castShadow position={[-w / 2 + 1.6, 0.55, -d / 2 + 0.9]}>
+          <boxGeometry args={[2.6, 1.1, 1.1]} />
+          <meshStandardMaterial color="#5c5346" roughness={0.85} />
+        </mesh>
+        {/* Tire stack */}
+        {[0.26, 0.72, 1.18].map((y, i) => (
+          <mesh key={i} castShadow position={[w / 2 - 1.3, y, -d / 2 + 1.2]}>
+            <cylinderGeometry args={[0.52, 0.52, 0.4, 14]} />
+            <meshStandardMaterial color="#15181c" roughness={0.9} />
+          </mesh>
+        ))}
+      </RigidBody>
+
+      {/* Non-colliding dressing */}
+      {/* Concrete apron / floor */}
+      <mesh receiveShadow rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 1]}>
+        <planeGeometry args={[w + 1, d + 6]} />
+        <meshStandardMaterial color="#6d7480" roughness={0.95} />
+      </mesh>
+      {/* Tool board on the back wall */}
+      <mesh position={[1.2, 1.9, -d / 2 + 0.32]}>
+        <boxGeometry args={[2.2, 1.3, 0.06]} />
+        <meshStandardMaterial color="#7a4a35" roughness={0.8} />
+      </mesh>
+      {/* Interior ceiling strip light */}
+      <mesh position={[0, h - 0.2, 0]}>
+        <boxGeometry args={[2.6, 0.08, 0.3]} />
+        <meshStandardMaterial
+          color="#fff7dd"
+          emissive="#ffedb8"
+          emissiveIntensity={1.1}
+        />
+      </mesh>
+      <pointLight position={[0, h - 0.6, 0]} color="#ffedb8" intensity={9} distance={12} />
+      {/* Sign above the bay */}
+      <mesh castShadow position={[0, h + 0.85, d / 2 + 0.05]}>
+        <boxGeometry args={[3.6, 0.85, 0.18]} />
+        <meshStandardMaterial color={trim} roughness={0.6} />
+      </mesh>
+      <mesh position={[0, h + 0.85, d / 2 + 0.16]}>
+        <boxGeometry args={[3.3, 0.55, 0.02]} />
+        <meshStandardMaterial
+          color="#9ed7ff"
+          emissive="#4aa3ff"
+          emissiveIntensity={0.6}
+        />
+      </mesh>
+      <Html
+        position={[0, h + 0.85, d / 2 + 0.25]}
+        center
+        distanceFactor={14}
+        style={{ pointerEvents: "none" }}
+      >
+        <div className="garage-sign">HOME GARAGE</div>
+      </Html>
+    </group>
   );
 }
 

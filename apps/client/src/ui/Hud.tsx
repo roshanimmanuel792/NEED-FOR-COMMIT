@@ -14,6 +14,8 @@ export function Hud({
   onVisit,
   onLeaveVisit,
   onSignOut,
+  onDiscoverGrowth,
+  cycleBusy = false,
 }: {
   profile: PlayerProfile | null;
   progression: ProgressionData | null;
@@ -24,6 +26,8 @@ export function Hud({
   onVisit?: (worldId: string, hostDisplayName: string) => void;
   onLeaveVisit?: () => void;
   onSignOut?: () => void;
+  onDiscoverGrowth?: () => void;
+  cycleBusy?: boolean;
 }) {
   const speed = useVehicleStore((s) => s.speed);
   const kmh = Math.round(speed * 3.6);
@@ -103,6 +107,16 @@ export function Hud({
       <div className="bp-chip hud-surface">
         <span>Build points</span>
         <strong>{buildPoints}</strong>
+        {onDiscoverGrowth && (
+          <button
+            type="button"
+            className="growth-button"
+            onClick={onDiscoverGrowth}
+            disabled={cycleBusy}
+          >
+            {cycleBusy ? "Building…" : "Run cycle"}
+          </button>
+        )}
       </div>
 
       <footer className="hud-footer">

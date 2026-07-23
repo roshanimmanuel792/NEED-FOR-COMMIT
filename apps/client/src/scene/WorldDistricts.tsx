@@ -251,35 +251,97 @@ function DistrictProps({ region }: { region: DistrictRegion }) {
       </group>
     );
   }
-  // Downtown skyline
+  // Downtown — dense varied block grid, deterministic per position
+  return <DowntownBlocks x={x} z={z} />;
+}
+
+const DOWNTOWN_WALLS = ["#6a90a8", "#5d7f96", "#79808f", "#8a94a2", "#4f6e85", "#67788c"];
+
+function DowntownBlocks({ x, z }: { x: number; z: number }) {
+  const towers: Array<{
+    dx: number;
+    dz: number;
+    w: number;
+    d: number;
+    h: number;
+    wall: string;
+    setback: boolean;
+  }> = [];
+
+  // 4×4 block grid with deterministic variety
+  for (let gx = 0; gx < 4; gx++) {
+    for (let gz = 0; gz < 4; gz++) {
+      const n = ((gx * 73856093) ^ (gz * 19349663)) >>> 0;
+      const dx = -30 + gx * 20 + ((n >> 3) % 5) - 2;
+      const dz = -26 + gz * 17 + ((n >> 5) % 5) - 2;
+      // Skip a couple of cells to make a plaza
+      if ((gx === 1 && gz === 2) || (gx === 2 && gz === 1)) continue;
+      towers.push({
+        dx,
+        dz,
+        w: 6.5 + (n % 4) * 1.4,
+        d: 6.5 + ((n >> 2) % 4) * 1.2,
+        h: 8 + (n % 9) * 3.2,
+        wall: DOWNTOWN_WALLS[n % DOWNTOWN_WALLS.length]!,
+        setback: n % 3 === 0,
+      });
+    }
+  }
+
   return (
     <group>
-      {[-34, -18, -2, 14, 30].map((dx, i) => {
-        const h = 10 + (i % 5) * 4.5;
-        return (
-          <group key={dx}>
-            <mesh
-              castShadow
-              position={[x + dx, h / 2, z + (i % 2 ? 16 : -14)]}
-            >
-              <boxGeometry args={[10, h, 10]} />
-              <meshStandardMaterial
-                color={i % 2 ? "#6a90a8" : "#5d7f96"}
-                roughness={0.5}
-                metalness={0.15}
-              />
+      {/* Inner streets */}
+      <mesh receiveShadow position={[x, 0.03, z]} rotation={[-Math.PI / 2, 0, 0]}>
+        <planeGeometry args={[7, 76]} />
+        <meshStandardMaterial color="#353c48" roughness={0.88} />
+      </mesh>
+      <mesh
+        receiveShadow
+        position={[x, 0.03, z - 4]}
+        rotation={[-Math.PI / 2, 0, Math.PI / 2]}
+      >
+        <planeGeometry args={[7, 82]} />
+        <meshStandardMaterial color="#353c48" roughness={0.88} />
+      </mesh>
+      {/* Central plaza */}
+      <mesh receiveShadow position={[x - 8, 0.035, z + 6]} rotation={[-Math.PI / 2, 0, 0]}>
+        <planeGeometry args={[16, 13]} />
+        <meshStandardMaterial color="#7d8694" roughness={0.9} />
+      </mesh>
+      <mesh castShadow position={[x - 8, 1.4, z + 6]}>
+        <cylinderGeometry args={[1.1, 1.5, 2.8, 10]} />
+        <meshStandardMaterial color="#9fb4c8" metalness={0.4} roughness={0.4} />
+      </mesh>
+
+      {towers.map((t, i) => (
+        <group key={i}>
+          <mesh castShadow position={[x + t.dx, t.h / 2, z + t.dz]}>
+            <boxGeometry args={[t.w, t.h, t.d]} />
+            <meshStandardMaterial color={t.wall} roughness={0.5} metalness={0.15} />
+          </mesh>
+          {/* Setback upper floors on some towers */}
+          {t.setback && (
+            <mesh castShadow position={[x + t.dx, t.h + t.h * 0.2, z + t.dz]}>
+              <boxGeometry args={[t.w * 0.62, t.h * 0.4, t.d * 0.62]} />
+              <meshStandardMaterial color={t.wall} roughness={0.55} />
             </mesh>
-            <mesh position={[x + dx, h * 0.55, z + (i % 2 ? 21.1 : -8.9)]}>
-              <boxGeometry args={[7, h * 0.55, 0.12]} />
-              <meshStandardMaterial
-                color="#c6e2ff"
-                emissive="#6eafff"
-                emissiveIntensity={0.18}
-              />
-            </mesh>
-          </group>
-        );
-      })}
+          )}
+          {/* Roof trim */}
+          <mesh castShadow position={[x + t.dx, t.h + 0.15, z + t.dz]}>
+            <boxGeometry args={[t.w + 0.3, 0.3, t.d + 0.3]} />
+            <meshStandardMaterial color="#2c3540" roughness={0.8} />
+          </mesh>
+          {/* Window ribbon */}
+          <mesh position={[x + t.dx, t.h * 0.52, z + t.dz + t.d / 2 + 0.06]}>
+            <boxGeometry args={[t.w * 0.7, t.h * 0.6, 0.1]} />
+            <meshStandardMaterial
+              color="#c6e2ff"
+              emissive="#6eafff"
+              emissiveIntensity={0.18}
+            />
+          </mesh>
+        </group>
+      ))}
     </group>
   );
 }

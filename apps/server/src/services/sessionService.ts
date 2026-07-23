@@ -23,6 +23,13 @@ const log = createLogger("session-analyzer");
 
 const inflight = new Set<string>();
 
+/**
+ * Anti-spam: after an empty result, don't re-poll GitHub for this player
+ * for a cooldown window. Repeated "analyze now" clicks stay cheap.
+ */
+const emptyUntil = new Map<string, number>();
+const EMPTY_COOLDOWN_MS = 10 * 60 * 1000;
+
 export interface SessionProcessResult {
   status: "awarded" | "empty" | "already_processed" | "no_github";
   session?: SessionRow;
@@ -56,6 +63,11 @@ export async function processPlayerSession(
     return { status: "already_processed" };
   }
 
+  const cooldown = emptyUntil.get(playerId);
+  if (!options?.force && cooldown && cooldown > Date.now()) {
+    return { status: "empty", qualityScore: 0, developerXp: 0, buildPoints: 0 };
+  }
+
   const latest = await getLatestSession(playerId);
   const since = defaultSince(latest);
   const accessToken = decryptOAuthToken(account.oauth_reference);
@@ -64,8 +76,10 @@ export async function processPlayerSession(
 
   if (analyzed.empty) {
     log.info(`No meaningful activity for ${playerId} since ${since.toISOString()}`);
+    emptyUntil.set(playerId, Date.now() + EMPTY_COOLDOWN_MS);
     return { status: "empty", qualityScore: 0, developerXp: 0, buildPoints: 0 };
   }
+  emptyUntil.delete(playerId);
 
   const recorded = await recordSessionAndAward({
     playerId,

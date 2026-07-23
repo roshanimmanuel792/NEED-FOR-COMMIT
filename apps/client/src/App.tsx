@@ -1,5 +1,12 @@
 import { Canvas } from "@react-three/fiber";
-import { Suspense, useEffect, useState, type CSSProperties } from "react";
+import {
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import { Physics } from "@react-three/rapier";
 import type { VehicleState } from "@nfc/types";
 import { generateDistrictRegions } from "@nfc/world";
@@ -31,6 +38,15 @@ import { LoginScreen } from "./ui/LoginScreen";
 
 type Screen = "boot" | "login" | "game";
 
+interface GrowthToast {
+  id: number;
+  title: string;
+  detail?: string;
+  tone: "build" | "district" | "info";
+}
+
+let toastId = 0;
+
 export function App() {
   const [screen, setScreen] = useState<Screen>("boot");
   const [authStatus, setAuthStatus] = useState<AuthStatus | null>(null);
@@ -44,7 +60,30 @@ export function App() {
     hostDisplayName: string;
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [worldNotice, setWorldNotice] = useState<string | null>(null);
+  const [toasts, setToasts] = useState<GrowthToast[]>([]);
+  const [growthPlots, setGrowthPlots] = useState<Set<string>>(new Set());
+  const [cycleBusy, setCycleBusy] = useState(false);
+  const growthTimer = useRef<number | null>(null);
+
+  const pushToast = useCallback(
+    (title: string, detail?: string, tone: GrowthToast["tone"] = "info") => {
+      const id = ++toastId;
+      setToasts((prev) => [...prev.slice(-3), { id, title, detail, tone }]);
+      window.setTimeout(() => {
+        setToasts((prev) => prev.filter((t) => t.id !== id));
+      }, 6500);
+    },
+    [],
+  );
+
+  const markGrowth = useCallback((plotIds: string[]) => {
+    if (plotIds.length === 0) return;
+    setGrowthPlots((prev) => new Set([...prev, ...plotIds]));
+    if (growthTimer.current) window.clearTimeout(growthTimer.current);
+    growthTimer.current = window.setTimeout(() => {
+      setGrowthPlots(new Set());
+    }, 25000);
+  }, []);
 
   const activeWorldId = visit?.worldId ?? homeWorldId;
   const mpEnabled = screen === "game" && Boolean(activeWorldId) && Boolean(getToken());
@@ -61,15 +100,82 @@ export function App() {
       }
     },
     onConstructionCompleted: (projectType, target) => {
-      const action = projectType === "district_unlock" ? "District opened" : "Construction complete";
-      setWorldNotice(`${action} · ${target.replaceAll("_", " ").replace("plot-", "")}`);
-      window.setTimeout(() => setWorldNotice(null), 4500);
+      const pretty = target.replaceAll("_", " ").replace("plot-", "");
+      if (projectType === "district_unlock") {
+        pushToast("District opened", pretty, "district");
+      } else {
+        pushToast("Construction complete", pretty, "build");
+        markGrowth([target]);
+      }
     },
     onDistrictUnlocked: (district) => {
-      setWorldNotice(`${district.replaceAll("_", " ")} is now open`);
-      window.setTimeout(() => setWorldNotice(null), 6000);
+      pushToast("New district", `${district.replaceAll("_", " ")} is now open`, "district");
     },
   });
+
+  /** Force one construction cycle and narrate exactly what grew. */
+  async function discoverGrowth() {
+    if (visit || cycleBusy) return;
+    setCycleBusy(true);
+    try {
+      const before = new Map(
+        (layout?.starterPlots ?? []).map((p) => [p.id, p.buildingLevel ?? 1]),
+      );
+      const result = await runConstructionCycle();
+      const [world, prog, cons] = await Promise.all([
+        fetchWorld(),
+        fetchProgression(),
+        fetchConstruction(),
+      ]);
+      setLayout(world);
+      setProgression(prog);
+      setConstruction(cons);
+
+      const completed = result?.completedProjects ?? [];
+      if (completed.length === 0) {
+        if ((result?.spentPoints ?? 0) > 0) {
+          pushToast(
+            "Construction underway",
+            `${result?.spentPoints} build points applied — check back soon`,
+            "info",
+          );
+        } else {
+          pushToast("City is up to date", "Code more to bank build points", "info");
+        }
+        return;
+      }
+
+      const grown: string[] = [];
+      for (const entry of completed) {
+        const [type, target = ""] = entry.split(":");
+        const pretty = target.replaceAll("_", " ").replace("plot-", "");
+        if (type === "building_upgrade") {
+          const oldLevel = before.get(target);
+          const newLevel = world.starterPlots.find((p) => p.id === target)
+            ?.buildingLevel;
+          const detail =
+            oldLevel !== undefined && newLevel !== undefined && newLevel > oldLevel
+              ? `${pretty} · Lv ${oldLevel} → ${newLevel}`
+              : pretty;
+          pushToast("Building upgraded", detail, "build");
+          grown.push(target);
+        } else if (type === "district_unlock") {
+          pushToast("District opened", pretty, "district");
+        } else {
+          pushToast("Roadworks finished", pretty, "build");
+        }
+      }
+      markGrowth(grown);
+    } catch (err) {
+      pushToast(
+        "Cycle failed",
+        err instanceof Error ? err.message : undefined,
+        "info",
+      );
+    } finally {
+      setCycleBusy(false);
+    }
+  }
 
   async function refreshActiveWorld(worldId: string) {
     try {
@@ -95,20 +201,22 @@ export function App() {
       setProfile(me);
 
       // Jobs only run on the player's own world — never while visiting a host.
+      let bootCycle: Awaited<ReturnType<typeof runConstructionCycle>> = null;
+      let sessionAward: Awaited<ReturnType<typeof analyzeSessionNow>> = null;
       if (withJobs && me.githubConnected && !me.isDemo) {
         try {
-          await analyzeSessionNow();
+          sessionAward = await analyzeSessionNow();
         } catch {
           // empty / already processed is fine
         }
         try {
-          await runConstructionCycle();
+          bootCycle = await runConstructionCycle();
         } catch {
           // cycle may spend 0 BP
         }
       } else if (withJobs) {
         try {
-          await runConstructionCycle();
+          bootCycle = await runConstructionCycle();
         } catch {
           // demo cycle optional
         }
@@ -126,6 +234,31 @@ export function App() {
       setProgression(prog);
       setConstruction(cons);
       setScreen("game");
+
+      // Session award feedback on login
+      if (sessionAward?.status === "awarded") {
+        pushToast(
+          "Coding session counted",
+          `+${sessionAward.developerXp ?? 0} XP · +${sessionAward.buildPoints ?? 0} build points`,
+          "build",
+        );
+      }
+
+      // "Yesterday's code → today's city" moment on login
+      const completed = bootCycle?.completedProjects ?? [];
+      if (completed.length > 0) {
+        pushToast(
+          "While you were away",
+          `${completed.length} construction ${completed.length === 1 ? "project" : "projects"} finished`,
+          "build",
+        );
+        markGrowth(
+          completed
+            .filter((c) => c.startsWith("building_upgrade:"))
+            .map((c) => c.split(":")[1] ?? "")
+            .filter(Boolean),
+        );
+      }
     }
 
     async function boot() {
@@ -276,7 +409,11 @@ export function App() {
         <fog attach="fog" args={["#9bb6cc", 70, 230]} />
         <Suspense fallback={null}>
           <Physics gravity={[0, -18, 0]}>
-            <GameScene layout={layout} onVehicleState={onVehicleState} />
+            <GameScene
+              layout={layout}
+              onVehicleState={onVehicleState}
+              growthPlots={growthPlots}
+            />
           </Physics>
         </Suspense>
       </Canvas>
@@ -290,8 +427,17 @@ export function App() {
         onVisit={(worldId, hostDisplayName) => void startVisit(worldId, hostDisplayName)}
         onLeaveVisit={() => void leaveVisit()}
         onSignOut={() => void handleSignOut()}
+        onDiscoverGrowth={visit ? undefined : () => void discoverGrowth()}
+        cycleBusy={cycleBusy}
       />
-      {worldNotice && <div className="world-notice">{worldNotice}</div>}
+      <div className="growth-toasts">
+        {toasts.map((toast) => (
+          <div key={toast.id} className={`growth-toast growth-toast--${toast.tone}`}>
+            <strong>{toast.title}</strong>
+            {toast.detail && <span>{toast.detail}</span>}
+          </div>
+        ))}
+      </div>
     </>
   );
 }

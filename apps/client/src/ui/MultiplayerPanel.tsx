@@ -28,7 +28,9 @@ export function MultiplayerPanel({
   const [worlds, setWorlds] = useState<JoinableWorld[]>([]);
   const [error, setError] = useState<string | null>(null);
   const connected = useMultiplayerStore((s) => s.connected);
+  const reconnecting = useMultiplayerStore((s) => s.reconnecting);
   const remoteCount = useMultiplayerStore((s) => Object.keys(s.remotes).length);
+  const pillLabel = connected ? null : reconnecting ? "Reconnecting…" : "Connecting";
 
   useEffect(() => {
     if (!enabled || visiting) return;
@@ -55,7 +57,7 @@ export function MultiplayerPanel({
             <strong>{hostName ?? "Host world"}</strong>
           </div>
           <span className={`connection-pill ${connected ? "is-live" : ""}`}>
-            {connected ? "Live" : "Connecting"}
+            {connected ? "Live" : pillLabel}
           </span>
         </div>
         <p className="hud-muted">
@@ -76,7 +78,7 @@ export function MultiplayerPanel({
           <strong>Drive together</strong>
         </div>
         <span className={`connection-pill ${connected ? "is-live" : ""}`}>
-          {connected ? "Online" : "Connecting"}
+          {connected ? "Online" : pillLabel}
         </span>
       </div>
       <button
