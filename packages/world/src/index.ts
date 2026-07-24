@@ -69,7 +69,7 @@ export function generateStarterLayout(seed: number): GeneratedWorldLayout {
     reservedDistricts: Object.keys(
       gameplayConfig.districtUnlockLevels,
     ) as DistrictType[],
-    spawnPoint: [0, 0.5, 12],
+    spawnPoint: [0, 0.5, 6.6],
     districtRegions: generateDistrictRegions(seed),
   };
 }

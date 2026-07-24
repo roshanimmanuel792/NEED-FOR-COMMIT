@@ -442,7 +442,7 @@ function RepositoryLabel({
 
 /**
  * The player's garage — a drive-in home base, not a box.
- * Open bay faces the spawn point so you start your session "leaving the garage".
+ * Bay opens toward town (-Z). Car spawns inside facing out — "leaving the garage".
  */
 function StarterGarage({
   position,
@@ -456,13 +456,15 @@ function StarterGarage({
   const h = 3.9 + Math.max(0, level - 1) * 0.6;
   const wall = "#4f74a8";
   const trim = "#243248";
+  // Opening faces town (-Z); back wall is +Z
+  const backZ = d / 2 - 0.15;
+  const openZ = -d / 2 + 0.15;
 
   return (
     <group position={position}>
-      {/* Shell with a real opening — each mesh gets its own cuboid collider */}
       <RigidBody type="fixed" colliders="cuboid">
-        {/* Back wall */}
-        <mesh castShadow receiveShadow position={[0, h / 2, -d / 2 + 0.15]}>
+        {/* Back wall (+Z) */}
+        <mesh castShadow receiveShadow position={[0, h / 2, backZ]}>
           <boxGeometry args={[w, h, 0.3]} />
           <meshStandardMaterial color={wall} roughness={0.7} />
         </mesh>
@@ -480,33 +482,32 @@ function StarterGarage({
           <boxGeometry args={[w + 0.5, 0.3, d + 0.5]} />
           <meshStandardMaterial color={trim} roughness={0.8} />
         </mesh>
-        {/* Header above the bay opening */}
-        <mesh castShadow position={[0, h - 0.45, d / 2 - 0.15]}>
+        {/* Header above the bay opening (-Z) */}
+        <mesh castShadow position={[0, h - 0.45, openZ]}>
           <boxGeometry args={[w, 0.9, 0.3]} />
           <meshStandardMaterial color={wall} roughness={0.7} />
         </mesh>
         {/* Workbench along the back wall */}
-        <mesh castShadow position={[-w / 2 + 1.6, 0.55, -d / 2 + 0.9]}>
+        <mesh castShadow position={[-w / 2 + 1.6, 0.55, backZ - 0.75]}>
           <boxGeometry args={[2.6, 1.1, 1.1]} />
           <meshStandardMaterial color="#5c5346" roughness={0.85} />
         </mesh>
         {/* Tire stack */}
         {[0.26, 0.72, 1.18].map((y, i) => (
-          <mesh key={i} castShadow position={[w / 2 - 1.3, y, -d / 2 + 1.2]}>
+          <mesh key={i} castShadow position={[w / 2 - 1.3, y, backZ - 1.05]}>
             <cylinderGeometry args={[0.52, 0.52, 0.4, 14]} />
             <meshStandardMaterial color="#15181c" roughness={0.9} />
           </mesh>
         ))}
       </RigidBody>
 
-      {/* Non-colliding dressing */}
-      {/* Concrete apron / floor */}
-      <mesh receiveShadow rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 1]}>
-        <planeGeometry args={[w + 1, d + 6]} />
+      {/* Concrete apron rolling out toward town */}
+      <mesh receiveShadow rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, -2]}>
+        <planeGeometry args={[w + 1, d + 8]} />
         <meshStandardMaterial color="#6d7480" roughness={0.95} />
       </mesh>
       {/* Tool board on the back wall */}
-      <mesh position={[1.2, 1.9, -d / 2 + 0.32]}>
+      <mesh position={[1.2, 1.9, backZ - 0.17]}>
         <boxGeometry args={[2.2, 1.3, 0.06]} />
         <meshStandardMaterial color="#7a4a35" roughness={0.8} />
       </mesh>
@@ -520,12 +521,12 @@ function StarterGarage({
         />
       </mesh>
       <pointLight position={[0, h - 0.6, 0]} color="#ffedb8" intensity={9} distance={12} />
-      {/* Sign above the bay */}
-      <mesh castShadow position={[0, h + 0.85, d / 2 + 0.05]}>
+      {/* Sign above the bay (facing town) */}
+      <mesh castShadow position={[0, h + 0.85, openZ - 0.1]}>
         <boxGeometry args={[3.6, 0.85, 0.18]} />
         <meshStandardMaterial color={trim} roughness={0.6} />
       </mesh>
-      <mesh position={[0, h + 0.85, d / 2 + 0.16]}>
+      <mesh position={[0, h + 0.85, openZ - 0.2]}>
         <boxGeometry args={[3.3, 0.55, 0.02]} />
         <meshStandardMaterial
           color="#9ed7ff"
@@ -534,12 +535,21 @@ function StarterGarage({
         />
       </mesh>
       <Html
-        position={[0, h + 0.85, d / 2 + 0.25]}
+        position={[0, h + 0.85, openZ - 0.35]}
         center
         distanceFactor={14}
         style={{ pointerEvents: "none" }}
       >
         <div className="garage-sign">HOME GARAGE</div>
+      </Html>
+      {/* Future hook: park / swap cars here */}
+      <Html
+        position={[0, 1.2, openZ - 0.2]}
+        center
+        distanceFactor={12}
+        style={{ pointerEvents: "none" }}
+      >
+        <div className="garage-hint">Leave garage · W</div>
       </Html>
     </group>
   );

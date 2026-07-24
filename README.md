@@ -19,18 +19,38 @@ pnpm db:migrate
 pnpm dev
 ```
 
-- Client: http://localhost:5173  
-- API: http://localhost:3000/api/v1/health  
+- Client: http://localhost:5173
+- API: http://localhost:3000/api/v1/health
 
-### GitHub OAuth (Phase 3)
+### Controls
 
-1. Create an OAuth App at https://github.com/settings/developers  
-2. Homepage URL: `http://localhost:5173`  
-3. Authorization callback URL: `http://localhost:3000/api/v1/auth/github/callback`  
-4. Put Client ID + Secret in `.env` as `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET`  
-5. Restart the server  
+| Input | Action |
+|-------|--------|
+| **W / A / S / D** | Drive (spawn starts inside the home garage) |
+| **Click** | Free look (pointer lock) |
+| **RMB** | Peek orbit |
+| **Scroll** | Zoom |
+| **Run cycle** | Spend Build Points → buildings grow (demo tops up BP so you always see growth) |
+
+### GitHub OAuth
+
+1. Create an OAuth App at https://github.com/settings/developers
+2. Homepage URL: `http://localhost:5173`
+3. Authorization callback URL: `http://localhost:3000/api/v1/auth/github/callback`
+4. Put Client ID + Secret in `.env` as `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET`
+5. Restart the server
 
 Without OAuth credentials, use **Continue as demo** on the login screen.
+
+## Deploy
+
+See [`docs/DEPLOY.md`](./docs/DEPLOY.md) for Docker Compose and Railway.
+
+```bash
+# Full local stack (Postgres + API + worker + web)
+docker compose up -d --build
+# → http://localhost:8080
+```
 
 ## Monorepo
 
@@ -51,3 +71,18 @@ packages/networking   — WebSocket protocol
 ## Core loop
 
 Code → GitHub → Session analysis → Developer XP + Build Points → Construction cycle → World evolves → Explore / drive / invite friends
+
+## Phase status (V1)
+
+| Phase | Status |
+|-------|--------|
+| 1 Monorepo + driveable town | Done |
+| 2 Postgres persistence | Done |
+| 3 GitHub OAuth + sync | Done |
+| 4 Session → XP / Build Points | Done |
+| 5 Construction cycles | Done |
+| 6 Host-world multiplayer | Done |
+| 7–10 UI polish, live world, districts, repo buildings | Done |
+| Growth toasts, garage leave beat, deploy scaffolding | Done |
+
+Out of scope for V1 (see docs): championships, vehicle customization economy, clubs, marketplace.

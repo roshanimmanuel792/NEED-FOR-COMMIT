@@ -182,13 +182,68 @@ export async function ensureConstructionQueue(worldId: string): Promise<void> {
   });
 }
 
+/**
+ * Top up Build Points when the bank is too low to finish the next project.
+ * Used for demo play + first-login welcome fund so growth is visible.
+ */
+export async function ensureGrowthBudget(
+  playerId: string,
+  options?: { welcome?: boolean; demo?: boolean },
+): Promise<{ granted: number; buildPoints: number }> {
+  const { query } = await import("@nfc/db");
+  const progress = await getProgress(playerId);
+  if (!progress) return { granted: 0, buildPoints: 0 };
+
+  const minBalance = gameplayConfig.construction.projectCosts.building_upgrade;
+  if (progress.build_points >= minBalance) {
+    return { granted: 0, buildPoints: progress.build_points };
+  }
+
+  // Real players only get a one-time welcome fund (no repeat free BP).
+  if (!options?.demo) {
+    if (!options?.welcome) {
+      return { granted: 0, buildPoints: progress.build_points };
+    }
+    if (progress.lifetime_sessions > 0 || progress.build_points > 0) {
+      return { granted: 0, buildPoints: progress.build_points };
+    }
+  }
+
+  const grant = Math.max(
+    0,
+    gameplayConfig.construction.maxPointsPerCycle * 2 - progress.build_points,
+  );
+  if (grant <= 0) {
+    return { granted: 0, buildPoints: progress.build_points };
+  }
+
+  const updated = await query<{ build_points: number }>(
+    `UPDATE developer_progress
+     SET build_points = build_points + $2, updated_at = NOW()
+     WHERE player_id = $1
+     RETURNING build_points`,
+    [playerId, grant],
+  );
+  const buildPoints = updated.rows[0]?.build_points ?? progress.build_points + grant;
+  log.info(`Granted ${grant} BP to ${playerId} (balance=${buildPoints})`);
+  return { granted: grant, buildPoints };
+}
+
 export async function runConstructionCycleForPlayer(
   playerId: string,
+  options?: { seedBudget?: boolean; demo?: boolean },
 ): Promise<ConstructionCycleResult | null> {
   const world = await findWorldByPlayerId(playerId);
   if (!world) return null;
 
   await ensureConstructionQueue(world.id);
+
+  if (options?.seedBudget || options?.demo) {
+    await ensureGrowthBudget(playerId, {
+      demo: options.demo,
+      welcome: options.seedBudget && !options.demo,
+    });
+  }
 
   const budget = Math.max(
     gameplayConfig.construction.minPointsPerCycle,

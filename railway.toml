@@ -1,0 +1,13 @@
+# Root Railway config — attach this repo as the "api" service by default.
+# Create separate Railway services for worker + web pointing at the same repo
+# with different Dockerfile paths (see docs/DEPLOY.md).
+
+[build]
+builder = "DOCKERFILE"
+dockerfilePath = "apps/server/Dockerfile"
+
+[deploy]
+healthcheckPath = "/api/v1/health"
+healthcheckTimeout = 30
+restartPolicyType = "ON_FAILURE"
+restartPolicyMaxRetries = 5

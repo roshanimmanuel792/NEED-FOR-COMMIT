@@ -123,11 +123,11 @@ export function Hud({
         <div className="footer-cluster">
           <div className="drive-card hud-surface">
             <div className="hud-eyebrow">Drive</div>
-            <div className="drive-help">
+          <div className="drive-help">
               <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>
-              <span>drive</span>
+              <span>leave garage · drive</span>
               <kbd>Click</kbd>
-              <span>look around · scroll zoom · RMB peek</span>
+              <span>look · scroll zoom · RMB peek</span>
             </div>
           </div>
           {onVisit && onLeaveVisit && (

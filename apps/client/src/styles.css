@@ -331,6 +331,16 @@ button:disabled {
   letter-spacing: .18em;
   white-space: nowrap;
 }
+.garage-hint {
+  padding: .25rem .5rem;
+  border-radius: 6px;
+  background: rgba(8,14,22,.72);
+  color: #d7e6f7;
+  font: 600 .55rem "IBM Plex Mono", monospace;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
 
 .growth-toasts {
   position: fixed;

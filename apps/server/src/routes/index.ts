@@ -19,6 +19,7 @@ import {
   getConstructionView,
   runAllConstructionCycles,
   runConstructionCycleForPlayer,
+  ensureGrowthBudget,
 } from "../services/constructionService.js";
 import {
   createWorldInvite,
@@ -234,17 +235,35 @@ export async function registerRoutes(app: FastifyInstance) {
   app.post("/api/v1/construction/cycle", async (req, reply) => {
     try {
       const auth = await requireAuth(req);
-      const result = await runConstructionCycleForPlayer(auth.playerId);
+      const result = await runConstructionCycleForPlayer(auth.playerId, {
+        seedBudget: true,
+      });
       return { success: true, data: result };
     } catch (err) {
       return handleAuthError(reply, err);
     }
   });
 
-  /** Demo-friendly: allow demo player to run a cycle too */
+  /**
+   * Demo / discover cycle — tops up BP when the bank is empty so
+   * "Run cycle" always has a chance to finish a building upgrade.
+   */
   app.post("/api/v1/construction/cycle/demo", async (req) => {
     const auth = await resolveAuth(req);
-    const result = await runConstructionCycleForPlayer(auth.playerId);
+    const result = await runConstructionCycleForPlayer(auth.playerId, {
+      demo: auth.isDemo,
+      seedBudget: true,
+    });
+    return { success: true, data: result };
+  });
+
+  /** Explicit demo growth seed — grants BP without running a cycle. */
+  app.post("/api/v1/construction/demo-grant", async (req) => {
+    const auth = await resolveAuth(req);
+    const result = await ensureGrowthBudget(auth.playerId, {
+      demo: auth.isDemo,
+      welcome: !auth.isDemo,
+    });
     return { success: true, data: result };
   });
 

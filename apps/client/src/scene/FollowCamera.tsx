@@ -5,6 +5,7 @@ import * as THREE from "three";
 
 /**
  * Third-person follow cam with mouse look (orbit).
+ * Starts with a "leave the garage" pull-out, then normal follow.
  * Click the game to lock the pointer, or hold right-mouse to peek.
  */
 export function FollowCamera({
@@ -13,13 +14,15 @@ export function FollowCamera({
   target: React.RefObject<RapierRigidBody | null>;
 }) {
   const { camera, gl } = useThree();
-  const current = useRef(new THREE.Vector3(0, 8, 18));
+  const current = useRef(new THREE.Vector3(0, 3.2, 14));
   const look = useRef(new THREE.Vector3());
   const yaw = useRef(0);
-  const pitch = useRef(0.28);
-  const zoom = useRef(11);
+  const pitch = useRef(0.18);
+  const zoom = useRef(7);
   const dragging = useRef(false);
   const carYaw = useRef(0);
+  const introT = useRef(0);
+  const introDone = useRef(false);
 
   useEffect(() => {
     const el = gl.domElement;
@@ -29,7 +32,6 @@ export function FollowCamera({
         dragging.current = true;
         e.preventDefault();
       } else if (e.button === 0) {
-        // Left click → pointer lock for free look
         if (document.pointerLockElement !== el) {
           void el.requestPointerLock();
         }
@@ -42,6 +44,8 @@ export function FollowCamera({
     const onMouseMove = (e: MouseEvent) => {
       const locked = document.pointerLockElement === el;
       if (!locked && !dragging.current) return;
+      // Skip mouse look during garage intro so the beat stays cinematic
+      if (!introDone.current) return;
       yaw.current -= e.movementX * 0.0022;
       pitch.current = THREE.MathUtils.clamp(
         pitch.current + e.movementY * 0.0018,
@@ -50,6 +54,7 @@ export function FollowCamera({
       );
     };
     const onWheel = (e: WheelEvent) => {
+      if (!introDone.current) return;
       zoom.current = THREE.MathUtils.clamp(
         zoom.current + e.deltaY * 0.008,
         6,
@@ -80,15 +85,24 @@ export function FollowCamera({
     const r = body.rotation();
     const quat = new THREE.Quaternion(r.x, r.y, r.z, r.w);
 
-    // Car facing yaw (Three.js: -Z forward)
     const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(quat);
     carYaw.current = Math.atan2(forward.x, forward.z);
+
+    // Garage leave beat: tight bay cam → pull out behind the car (~2.8s)
+    if (!introDone.current) {
+      introT.current = Math.min(1, introT.current + dt / 2.8);
+      const u = easeOutCubic(introT.current);
+      zoom.current = THREE.MathUtils.lerp(5.2, 11, u);
+      pitch.current = THREE.MathUtils.lerp(0.12, 0.28, u);
+      // Slight side angle at start so you see the bay interior, then recenter
+      yaw.current = THREE.MathUtils.lerp(0.55, 0, u);
+      if (introT.current >= 1) introDone.current = true;
+    }
 
     const locked =
       document.pointerLockElement === gl.domElement || dragging.current;
 
-    // When not looking around, gently recenter orbit behind the car
-    if (!locked) {
+    if (introDone.current && !locked) {
       const blend = 1 - Math.exp(-2.2 * Math.min(dt, 0.05));
       yaw.current = THREE.MathUtils.lerp(yaw.current, 0, blend);
       pitch.current = THREE.MathUtils.lerp(pitch.current, 0.28, blend * 0.6);
@@ -105,7 +119,9 @@ export function FollowCamera({
       t.z + Math.cos(orbitYaw) * flat,
     );
 
-    const posBlend = 1 - Math.exp(-7 * Math.min(dt, 0.05));
+    const posBlend = introDone.current
+      ? 1 - Math.exp(-7 * Math.min(dt, 0.05))
+      : 1 - Math.exp(-4 * Math.min(dt, 0.05));
     current.current.lerp(desired, posBlend);
     camera.position.copy(current.current);
 
@@ -114,4 +130,8 @@ export function FollowCamera({
   });
 
   return null;
+}
+
+function easeOutCubic(t: number) {
+  return 1 - (1 - t) ** 3;
 }
