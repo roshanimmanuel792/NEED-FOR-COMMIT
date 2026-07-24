@@ -50,4 +50,6 @@ packages/networking   — WebSocket protocol
 
 ## Core loop
 
-Code → GitHub → Session analysis → Developer XP + Build Points → Construction cycle → World evolves → Explore / drive / invite friends
+Code → GitHub → Session analysis → Developer XP + Build Points → Construction cycle → World evolves → Explore / drive / invite friends 
+Enjoy the Game as well as Your Tech Journey
+built By Roshan
