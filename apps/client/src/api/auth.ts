@@ -17,13 +17,24 @@ export interface AuthStatus {
   callbackUrl: string | null;
 }
 
+async function readJson<T>(res: Response): Promise<T> {
+  const text = await res.text();
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    throw new Error(
+      `Bad API response (${res.status}). Expected JSON from ${API}. Rebuild web container.`,
+    );
+  }
+}
+
 export async function fetchAuthStatus(): Promise<AuthStatus> {
   const res = await fetch(`${API}/auth/status`);
-  const body = (await res.json()) as {
+  const body = await readJson<{
     success: boolean;
     data?: AuthStatus;
     error?: { message: string };
-  };
+  }>(res);
   if (!body.success || !body.data) {
     throw new Error(body.error?.message ?? "Auth status failed");
   }
@@ -32,11 +43,11 @@ export async function fetchAuthStatus(): Promise<AuthStatus> {
 
 export async function fetchMe(): Promise<PlayerProfile> {
   const res = await fetch(`${API}/me`, { headers: authHeaders() });
-  const body = (await res.json()) as {
+  const body = await readJson<{
     success: boolean;
     data?: PlayerProfile;
     error?: { message: string };
-  };
+  }>(res);
   if (!body.success || !body.data) {
     throw new Error(body.error?.message ?? "Profile request failed");
   }
