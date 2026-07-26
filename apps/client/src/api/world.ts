@@ -1,7 +1,6 @@
 import { generateDistrictRegions, type GeneratedWorldLayout } from "@nfc/world";
 import { authHeaders } from "../auth/session";
-
-const API = import.meta.env.VITE_API_URL || "/api/v1";
+import { API_BASE as API } from "./base";
 
 interface WorldResponse {
   success: boolean;
