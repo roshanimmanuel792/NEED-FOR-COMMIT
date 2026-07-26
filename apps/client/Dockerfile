@@ -1,8 +1,8 @@
 # Need for Commits — web client (static build served by nginx)
 # Build context must be the repository root:
 #   docker build -f apps/client/Dockerfile .
-FROM node:20-alpine AS build
-RUN corepack enable && corepack prepare pnpm@latest --activate
+FROM node:22-alpine AS build
+RUN corepack enable && corepack prepare pnpm@11.13.1 --activate
 WORKDIR /app
 
 COPY pnpm-workspace.yaml pnpm-lock.yaml package.json ./

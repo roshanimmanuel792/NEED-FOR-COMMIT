@@ -1,8 +1,8 @@
 # Need for Commits — API server
 # Build context must be the repository root:
 #   docker build -f apps/server/Dockerfile .
-FROM node:20-alpine AS base
-RUN corepack enable && corepack prepare pnpm@latest --activate
+FROM node:22-alpine AS base
+RUN corepack enable && corepack prepare pnpm@11.13.1 --activate
 WORKDIR /app
 
 COPY pnpm-workspace.yaml pnpm-lock.yaml package.json ./
