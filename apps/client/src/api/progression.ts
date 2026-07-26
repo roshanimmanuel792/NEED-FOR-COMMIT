@@ -1,6 +1,6 @@
 import { authHeaders } from "../auth/session";
 
-const API = import.meta.env.VITE_API_URL ?? "/api/v1";
+const API = import.meta.env.VITE_API_URL || "/api/v1";
 
 export interface ProgressionData {
   xp: number;

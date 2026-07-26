@@ -12,11 +12,13 @@ COPY apps/client ./apps/client
 
 RUN pnpm install --frozen-lockfile --filter @nfc/client...
 
-# Leave VITE_API_URL / VITE_WS_URL unset to use same-origin /api/v1 and /game
-# (nginx below proxies those to the API service).
-ARG VITE_API_URL
-ARG VITE_WS_URL
-ENV VITE_API_URL=$VITE_API_URL VITE_WS_URL=$VITE_WS_URL
+# Leave unset so the SPA uses same-origin /api/v1 and /game via nginx.
+# Do not set empty strings — Vite treats "" as a real value and breaks API paths.
+ARG VITE_API_URL=/api/v1
+ARG VITE_WS_URL=
+ENV VITE_API_URL=$VITE_API_URL
+# Only pass WS override when provided at build time
+ENV VITE_WS_URL=$VITE_WS_URL
 
 RUN pnpm --filter @nfc/client build
 

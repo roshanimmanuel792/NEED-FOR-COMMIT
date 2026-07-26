@@ -1,6 +1,6 @@
 import { authHeaders, getToken } from "../auth/session";
 
-const API = import.meta.env.VITE_API_URL ?? "/api/v1";
+const API = import.meta.env.VITE_API_URL || "/api/v1";
 
 export interface JoinableWorld {
   worldId: string;
@@ -106,7 +106,7 @@ export async function fetchHostWorldSnapshot(worldId: string) {
 
 export function getWsUrl(): string {
   const configured = import.meta.env.VITE_WS_URL;
-  if (configured) return configured;
+  if (configured && String(configured).trim().length > 0) return configured;
   const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
   return `${proto}//${window.location.host}/game`;
 }
