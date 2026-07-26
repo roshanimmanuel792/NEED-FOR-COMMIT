@@ -1,9 +1,5 @@
 /**
- * API base URL.
- * Production (Docker/nginx) always uses same-origin `/api/v1`.
- * Local Vite dev can override with VITE_API_URL.
+ * Same-origin API root.
+ * Works in Docker/nginx and in local Vite (see vite.config.ts proxy).
  */
-export const API_BASE =
-  import.meta.env.DEV
-    ? import.meta.env.VITE_API_URL || "http://localhost:3000/api/v1"
-    : "/api/v1";
+export const API_BASE = "/api/v1";

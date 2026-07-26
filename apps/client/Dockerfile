@@ -12,11 +12,9 @@ COPY apps/client ./apps/client
 
 RUN pnpm install --frozen-lockfile --filter @nfc/client...
 
-# Hardcode same-origin API for nginx proxy (Compose / Azure).
-# Do not leave this empty — an empty Vite define breaks demo login.
-ENV VITE_API_URL=/api/v1
-
-RUN pnpm --filter @nfc/client build
+RUN pnpm --filter @nfc/client build \
+ && grep -a "api/v1" /app/apps/client/dist/assets/*.js \
+ && echo "OK: production bundle contains /api/v1"
 
 FROM nginx:alpine
 COPY apps/client/nginx.conf /etc/nginx/conf.d/default.conf
