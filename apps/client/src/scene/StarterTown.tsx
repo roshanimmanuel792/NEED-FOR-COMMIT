@@ -6,6 +6,10 @@ import { useRef } from "react";
 import * as THREE from "three";
 import { WorldDistricts } from "./WorldDistricts";
 
+/**
+ * Stylized starter town — multi-volume buildings, layered ground, readable streets.
+ * Plot positions never move; only mesh composition changes.
+ */
 export function StarterTown({
   layout,
   growthPlots,
@@ -15,22 +19,8 @@ export function StarterTown({
 }) {
   return (
     <group>
-      {/* Solid ground — never transparent */}
-      <RigidBody type="fixed" colliders="cuboid">
-        <mesh receiveShadow rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]}>
-          <planeGeometry args={[480, 480]} />
-          <meshStandardMaterial color="#4a7a52" roughness={0.95} />
-        </mesh>
-      </RigidBody>
-
-      {/* Soft edge ring so the world doesn't feel clipped */}
-      <mesh receiveShadow rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.005, 0]}>
-        <ringGeometry args={[200, 240, 64]} />
-        <meshStandardMaterial color="#3f6a48" roughness={1} />
-      </mesh>
-
+      <GroundLayers />
       <WorldDistricts layout={layout} />
-
       <TownRoads />
 
       {layout.starterPlots.map((plot) => (
@@ -51,17 +41,60 @@ export function StarterTown({
         ))}
 
       {TREE_SPOTS.map(([x, z], i) => (
-        <Tree key={i} position={[x, 0, z]} scale={0.85 + (i % 3) * 0.15} />
+        <Tree key={i} position={[x, 0, z]} scale={0.85 + (i % 3) * 0.18} />
       ))}
 
       {LAMP_SPOTS.map(([x, z], i) => (
         <StreetLamp key={`lamp-${i}`} position={[x, 0, z]} />
       ))}
+
+      {PLANTER_SPOTS.map(([x, z], i) => (
+        <Planter key={`p-${i}`} position={[x, 0, z]} />
+      ))}
     </group>
   );
 }
 
-/** Pulsing marker over a freshly upgraded building — "this just grew" */
+function GroundLayers() {
+  return (
+    <group>
+      <RigidBody type="fixed" colliders="cuboid">
+        <mesh receiveShadow rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]}>
+          <planeGeometry args={[480, 480]} />
+          <meshStandardMaterial color="#4a6e48" roughness={0.96} />
+        </mesh>
+      </RigidBody>
+      {/* Warmer grass near town */}
+      <mesh receiveShadow rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.004, -8]}>
+        <planeGeometry args={[110, 90]} />
+        <meshStandardMaterial color="#5a824f" roughness={0.94} />
+      </mesh>
+      {/* Dirt patches */}
+      <mesh receiveShadow rotation={[-Math.PI / 2, 0, 0]} position={[-22, 0.006, 6]}>
+        <circleGeometry args={[7, 20]} />
+        <meshStandardMaterial color="#6b5a42" roughness={1} />
+      </mesh>
+      <mesh receiveShadow rotation={[-Math.PI / 2, 0, 0]} position={[20, 0.006, -14]}>
+        <circleGeometry args={[5.5, 18]} />
+        <meshStandardMaterial color="#63533d" roughness={1} />
+      </mesh>
+      {/* Town-center plaza */}
+      <mesh receiveShadow rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.01, -20]}>
+        <planeGeometry args={[22, 18]} />
+        <meshStandardMaterial color="#8b9098" roughness={0.88} />
+      </mesh>
+      <mesh receiveShadow rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.012, -20]}>
+        <ringGeometry args={[3.2, 4.2, 32]} />
+        <meshStandardMaterial color="#a8aeb6" roughness={0.8} />
+      </mesh>
+      <mesh receiveShadow rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.008, 0]}>
+        <ringGeometry args={[200, 245, 64]} />
+        <meshStandardMaterial color="#3a5c3e" roughness={1} />
+      </mesh>
+    </group>
+  );
+}
+
 function GrowthBeacon({ position }: { position: [number, number, number] }) {
   const ringRef = useRef<THREE.Mesh>(null);
   const beamRef = useRef<THREE.Mesh>(null);
@@ -109,15 +142,11 @@ function GrowthBeacon({ position }: { position: [number, number, number] }) {
 function TownRoads() {
   return (
     <group>
-      {/* Main N/S avenue */}
       <RoadStrip center={[0, 0.03, -10]} size={[12, 100]} />
-      <LaneMark center={[0, 0.04, -10]} size={[0.22, 96]} />
-      {/* Road edge lines */}
+      <DashedLane zStart={35} zEnd={-55} />
       <EdgeLine center={[-5.6, 0.04, -10]} size={[0.14, 96]} />
       <EdgeLine center={[5.6, 0.04, -10]} size={[0.14, 96]} />
-      {/* Cross street */}
       <RoadStrip center={[0, 0.03, -20]} size={[72, 10]} rotation={Math.PI / 2} />
-      {/* Crosswalk where the streets meet */}
       {[-4.4, -3.2, -2, -0.8, 0.4, 1.6, 2.8, 4].map((dx) => (
         <mesh
           key={dx}
@@ -126,17 +155,44 @@ function TownRoads() {
           rotation={[-Math.PI / 2, 0, 0]}
         >
           <planeGeometry args={[0.7, 2.4]} />
-          <meshStandardMaterial color="#dfe5ea" roughness={0.65} />
+          <meshStandardMaterial color="#e8ecef" roughness={0.6} />
         </mesh>
       ))}
-      {/* Sidewalks */}
-      <Sidewalk center={[-8, 0.035, -10]} size={[3.2, 90]} />
-      <Sidewalk center={[8, 0.035, -10]} size={[3.2, 90]} />
-      <Sidewalk center={[0, 0.035, -27]} size={[68, 2.6]} />
-      <Sidewalk center={[0, 0.035, -13]} size={[68, 2.6]} />
-      {/* Raised curbs between road and sidewalk (visual, no collider) */}
-      <Curb center={[-6.3, 0.09, -10]} size={[0.35, 0.18, 90]} />
-      <Curb center={[6.3, 0.09, -10]} size={[0.35, 0.18, 90]} />
+      <Sidewalk center={[-8, 0.04, -10]} size={[3.2, 90]} />
+      <Sidewalk center={[8, 0.04, -10]} size={[3.2, 90]} />
+      <Sidewalk center={[0, 0.04, -27]} size={[68, 2.6]} />
+      <Sidewalk center={[0, 0.04, -13]} size={[68, 2.6]} />
+      <Curb center={[-6.3, 0.1, -10]} size={[0.38, 0.2, 90]} />
+      <Curb center={[6.3, 0.1, -10]} size={[0.38, 0.2, 90]} />
+      {/* Low plot walls */}
+      <mesh castShadow position={[-14, 0.35, -4]}>
+        <boxGeometry args={[0.25, 0.7, 18]} />
+        <meshStandardMaterial color="#7a8088" roughness={0.85} />
+      </mesh>
+      <mesh castShadow position={[14, 0.35, -4]}>
+        <boxGeometry args={[0.25, 0.7, 18]} />
+        <meshStandardMaterial color="#7a8088" roughness={0.85} />
+      </mesh>
+    </group>
+  );
+}
+
+function DashedLane({ zStart, zEnd }: { zStart: number; zEnd: number }) {
+  const marks: number[] = [];
+  for (let z = zStart; z > zEnd; z -= 4.2) marks.push(z);
+  return (
+    <group>
+      {marks.map((z) => (
+        <mesh
+          key={z}
+          receiveShadow
+          position={[0, 0.042, z]}
+          rotation={[-Math.PI / 2, 0, 0]}
+        >
+          <planeGeometry args={[0.28, 1.8]} />
+          <meshStandardMaterial color="#e8d9a0" roughness={0.65} />
+        </mesh>
+      ))}
     </group>
   );
 }
@@ -151,7 +207,7 @@ function EdgeLine({
   return (
     <mesh receiveShadow position={center} rotation={[-Math.PI / 2, 0, 0]}>
       <planeGeometry args={size} />
-      <meshStandardMaterial color="#c9cdd4" roughness={0.7} />
+      <meshStandardMaterial color="#d0d4da" roughness={0.7} />
     </mesh>
   );
 }
@@ -181,28 +237,9 @@ function RoadStrip({
   rotation?: number;
 }) {
   return (
-    <mesh
-      receiveShadow
-      position={center}
-      rotation={[-Math.PI / 2, 0, rotation]}
-    >
+    <mesh receiveShadow position={center} rotation={[-Math.PI / 2, 0, rotation]}>
       <planeGeometry args={size} />
-      <meshStandardMaterial color="#3a404c" roughness={0.88} />
-    </mesh>
-  );
-}
-
-function LaneMark({
-  center,
-  size,
-}: {
-  center: [number, number, number];
-  size: [number, number];
-}) {
-  return (
-    <mesh receiveShadow position={center} rotation={[-Math.PI / 2, 0, 0]}>
-      <planeGeometry args={size} />
-      <meshStandardMaterial color="#e6d59a" roughness={0.7} />
+      <meshStandardMaterial color="#353b46" roughness={0.9} />
     </mesh>
   );
 }
@@ -217,7 +254,7 @@ function Sidewalk({
   return (
     <mesh receiveShadow position={center} rotation={[-Math.PI / 2, 0, 0]}>
       <planeGeometry args={size} />
-      <meshStandardMaterial color="#8a909a" roughness={0.92} />
+      <meshStandardMaterial color="#8e949e" roughness={0.92} />
     </mesh>
   );
 }
@@ -245,73 +282,168 @@ function Building({
       />
     );
   }
-
   if (kind === "garage") {
     return <StarterGarage position={position} level={level} />;
   }
+  return <StarterBuilding kind={kind} position={position} level={level} />;
+}
 
+/** Multi-volume kit: podium + body + setback + roof + accents */
+function StarterBuilding({
+  kind,
+  position,
+  level,
+}: {
+  kind: string;
+  position: [number, number, number];
+  level: number;
+}) {
   const palette = STARTER_PALETTE[kind] ?? {
     wall: "#7a8494",
     trim: "#2c3340",
     accent: "#a8b4c4",
   };
   const dims = starterDims(kind, level);
+  const setbackH = Math.max(1.2, dims.h * 0.28);
+  const mainH = dims.h - setbackH;
+  const isShop = kind === "coffee_shop" || kind === "fuel_station";
+  const isHome = kind === "starter_home";
+  const isTown = kind === "town_center";
+  const isWorkshop = kind === "workshop";
 
   return (
-    <RigidBody type="fixed" colliders="cuboid" position={position}>
+    <group position={position}>
+      <RigidBody type="fixed" colliders="cuboid">
+        {/* Collision shell */}
+        <mesh visible={false} position={[0, dims.h / 2, 0]}>
+          <boxGeometry args={[dims.w, dims.h, dims.d]} />
+        </mesh>
+      </RigidBody>
+
+      {/* Podium */}
+      <mesh castShadow receiveShadow position={[0, 0.12, 0]}>
+        <boxGeometry args={[dims.w + 0.7, 0.24, dims.d + 0.7]} />
+        <meshStandardMaterial color="#6e7580" roughness={0.9} />
+      </mesh>
+
       {/* Main volume */}
-      <mesh castShadow receiveShadow position={[0, dims.h / 2, 0]}>
-        <boxGeometry args={[dims.w, dims.h, dims.d]} />
-        <meshStandardMaterial color={palette.wall} roughness={0.72} metalness={0.05} />
+      <mesh castShadow receiveShadow position={[0, mainH / 2 + 0.24, 0]}>
+        <boxGeometry args={[dims.w, mainH, dims.d]} />
+        <meshStandardMaterial color={palette.wall} roughness={0.68} metalness={0.04} />
       </mesh>
-      {/* Roof cap */}
-      <mesh castShadow position={[0, dims.h + 0.18, 0]}>
-        <boxGeometry args={[dims.w + 0.35, 0.35, dims.d + 0.35]} />
-        <meshStandardMaterial color={palette.trim} roughness={0.8} />
+
+      {/* Setback upper floor */}
+      <mesh
+        castShadow
+        receiveShadow
+        position={[0, mainH + setbackH / 2 + 0.24, -dims.d * 0.06]}
+      >
+        <boxGeometry args={[dims.w * 0.78, setbackH, dims.d * 0.78]} />
+        <meshStandardMaterial color={palette.wall} roughness={0.7} />
       </mesh>
-      {/* Front canopy / awning for shops */}
-      {(kind === "coffee_shop" || kind === "fuel_station" || kind === "garage") && (
-        <mesh castShadow position={[0, 2.1, dims.d / 2 + 0.35]}>
-          <boxGeometry args={[dims.w * 0.9, 0.12, 1.1]} />
-          <meshStandardMaterial color={palette.accent} roughness={0.55} />
-        </mesh>
-      )}
+
+      {/* Roof slab / parapet */}
+      <mesh castShadow position={[0, dims.h + 0.32, -dims.d * 0.06]}>
+        <boxGeometry args={[dims.w * 0.86, 0.28, dims.d * 0.86]} />
+        <meshStandardMaterial color={palette.trim} roughness={0.78} />
+      </mesh>
+
+      {/* Glass ribbon */}
+      <mesh position={[0, mainH * 0.52 + 0.24, dims.d / 2 + 0.04]}>
+        <boxGeometry args={[dims.w * 0.7, mainH * 0.55, 0.08]} />
+        <meshStandardMaterial
+          color="#d8ecff"
+          emissive="#ffc07a"
+          emissiveIntensity={0.28}
+          metalness={0.25}
+          roughness={0.22}
+        />
+      </mesh>
+
       {/* Door */}
-      <mesh position={[0, 0.95, dims.d / 2 + 0.02]}>
-        <boxGeometry args={[0.85, 1.7, 0.08]} />
-        <meshStandardMaterial color="#1e2430" />
+      <mesh position={[0, 1.05, dims.d / 2 + 0.05]}>
+        <boxGeometry args={[0.9, 1.85, 0.1]} />
+        <meshStandardMaterial color="#1a2030" />
       </mesh>
-      {/* Windows */}
-      {windowSlots(dims, level).map((slot, i) => (
-        <mesh key={i} position={slot.pos} castShadow>
-          <boxGeometry args={slot.size} />
-          <meshStandardMaterial
-            color="#cfe6ff"
-            emissive="#6ea8ff"
-            emissiveIntensity={0.22}
-            roughness={0.25}
-            metalness={0.15}
-          />
-        </mesh>
-      ))}
-      {/* Corner pillar accent for town center */}
-      {kind === "town_center" && (
+
+      {isShop && (
         <>
-          <mesh castShadow position={[-dims.w / 2 + 0.25, dims.h / 2 + 0.8, -dims.d / 2 + 0.25]}>
-            <boxGeometry args={[0.45, dims.h + 1.6, 0.45]} />
-            <meshStandardMaterial color={palette.accent} metalness={0.2} roughness={0.5} />
+          <mesh castShadow position={[0, 2.35, dims.d / 2 + 0.55]}>
+            <boxGeometry args={[dims.w * 0.92, 0.14, 1.2]} />
+            <meshStandardMaterial color={palette.accent} roughness={0.5} />
           </mesh>
-          <mesh castShadow position={[dims.w / 2 - 0.25, dims.h / 2 + 0.8, -dims.d / 2 + 0.25]}>
-            <boxGeometry args={[0.45, dims.h + 1.6, 0.45]} />
-            <meshStandardMaterial color={palette.accent} metalness={0.2} roughness={0.5} />
+          <mesh castShadow position={[-1.1, 0.45, dims.d / 2 + 1.1]}>
+            <cylinderGeometry args={[0.28, 0.32, 0.55, 10]} />
+            <meshStandardMaterial color="#5a4030" />
+          </mesh>
+          <mesh castShadow position={[1.1, 0.45, dims.d / 2 + 1.1]}>
+            <cylinderGeometry args={[0.28, 0.32, 0.55, 10]} />
+            <meshStandardMaterial color="#5a4030" />
           </mesh>
         </>
       )}
-    </RigidBody>
+
+      {kind === "fuel_station" && (
+        <>
+          <mesh castShadow position={[0, 3.4, dims.d / 2 + 1.8]}>
+            <boxGeometry args={[dims.w + 1.5, 0.18, 3.2]} />
+            <meshStandardMaterial color={palette.trim} />
+          </mesh>
+          {[-1.4, 1.4].map((x) => (
+            <mesh key={x} castShadow position={[x, 1.2, dims.d / 2 + 1.6]}>
+              <boxGeometry args={[0.55, 2.2, 0.55]} />
+              <meshStandardMaterial color="#2a3038" metalness={0.4} />
+            </mesh>
+          ))}
+        </>
+      )}
+
+      {isHome && (
+        <mesh castShadow position={[0, dims.h + 1.1, 0]} rotation={[0, Math.PI / 4, 0]}>
+          <coneGeometry args={[dims.w * 0.62, 2.2, 4]} />
+          <meshStandardMaterial color={palette.trim} roughness={0.85} />
+        </mesh>
+      )}
+
+      {isWorkshop && (
+        <mesh castShadow position={[dims.w * 0.35, mainH * 0.55 + 0.24, 0]}>
+          <boxGeometry args={[dims.w * 0.35, mainH * 0.85, dims.d * 0.55]} />
+          <meshStandardMaterial color={palette.accent} roughness={0.75} />
+        </mesh>
+      )}
+
+      {isTown && (
+        <>
+          <mesh castShadow position={[0, dims.h + 2.4, -dims.d * 0.15]}>
+            <cylinderGeometry args={[0.55, 0.7, 4.2, 10]} />
+            <meshStandardMaterial color={palette.accent} metalness={0.15} roughness={0.55} />
+          </mesh>
+          <mesh castShadow position={[0, dims.h + 4.7, -dims.d * 0.15]}>
+            <sphereGeometry args={[0.55, 12, 12]} />
+            <meshStandardMaterial
+              color="#ffe0a8"
+              emissive="#ffb347"
+              emissiveIntensity={0.55}
+            />
+          </mesh>
+          {/* Plaza steps */}
+          {[0.2, 0.4, 0.6].map((y, i) => (
+            <mesh
+              key={i}
+              castShadow
+              receiveShadow
+              position={[0, y, dims.d / 2 + 1.1 + i * 0.35]}
+            >
+              <boxGeometry args={[dims.w * 0.85 - i * 0.4, 0.22, 0.7]} />
+              <meshStandardMaterial color="#7d858f" />
+            </mesh>
+          ))}
+        </>
+      )}
+    </group>
   );
 }
 
-/** One repo → one building, but footprint/height vary by stable plot identity + level */
 function RepositoryBuilding({
   id,
   position,
@@ -324,7 +456,7 @@ function RepositoryBuilding({
   repositoryName?: string | null;
 }) {
   const h = hashId(id);
-  const style = h % 4; // 0 tower, 1 wide campus, 2 lab, 3 twin
+  const style = h % 4;
   const palette = REPO_PALETTES[h % REPO_PALETTES.length]!;
 
   const width =
@@ -343,9 +475,17 @@ function RepositoryBuilding({
     style === 2 ? 5 + (h % 4) * 0.9 :
     6 + (h % 4) * 1.1;
   const height = baseH + Math.max(0, level - 1) * (style === 0 ? 2.2 : 1.5);
+  const mid = height * 0.62;
+  const top = height - mid;
 
   return (
-    <RigidBody type="fixed" colliders="cuboid" position={position}>
+    <group position={position}>
+      <RigidBody type="fixed" colliders="cuboid">
+        <mesh visible={false} position={[0, height / 2, 0]}>
+          <boxGeometry args={[width + (style === 3 ? width * 0.7 : 0), height, depth]} />
+        </mesh>
+      </RigidBody>
+
       {repositoryName && (
         <RepositoryLabel
           name={repositoryName}
@@ -353,58 +493,81 @@ function RepositoryBuilding({
           height={height}
         />
       )}
-      <mesh castShadow receiveShadow position={[0, height / 2, 0]}>
-        <boxGeometry args={[width, height, depth]} />
+
+      <mesh castShadow receiveShadow position={[0, 0.15, 0]}>
+        <boxGeometry args={[width + 0.8, 0.3, depth + 0.8]} />
+        <meshStandardMaterial color="#5c646e" roughness={0.9} />
+      </mesh>
+
+      <mesh castShadow receiveShadow position={[0, mid / 2 + 0.3, 0]}>
+        <boxGeometry args={[width, mid, depth]} />
         <meshStandardMaterial
           color={palette.wall}
-          roughness={0.55}
-          metalness={style === 0 ? 0.25 : 0.08}
+          roughness={0.52}
+          metalness={style === 0 ? 0.28 : 0.1}
         />
       </mesh>
-      {/* Glass ribbon */}
-      <mesh position={[0, height * 0.55, depth / 2 + 0.03]}>
-        <boxGeometry args={[width * 0.72, height * 0.55, 0.08]} />
+
+      <mesh
+        castShadow
+        receiveShadow
+        position={[0, mid + top / 2 + 0.3, -depth * 0.05]}
+      >
+        <boxGeometry args={[width * 0.72, top, depth * 0.72]} />
+        <meshStandardMaterial color={palette.wall} roughness={0.55} metalness={0.12} />
+      </mesh>
+
+      <mesh position={[0, mid * 0.55 + 0.3, depth / 2 + 0.05]}>
+        <boxGeometry args={[width * 0.68, mid * 0.62, 0.1]} />
         <meshStandardMaterial
-          color="#b8d8ff"
+          color="#c8e4ff"
           emissive={palette.glow}
-          emissiveIntensity={0.18}
-          metalness={0.3}
-          roughness={0.2}
+          emissiveIntensity={0.22}
+          metalness={0.35}
+          roughness={0.18}
         />
       </mesh>
-      <mesh castShadow position={[0, height + 0.2, 0]}>
-        <boxGeometry args={[width + 0.3, 0.35, depth + 0.3]} />
+
+      <mesh castShadow position={[0, height + 0.45, -depth * 0.05]}>
+        <boxGeometry args={[width * 0.8, 0.35, depth * 0.8]} />
         <meshStandardMaterial color={palette.trim} />
       </mesh>
-      {/* Twin tower for style 3 */}
+
+      {/* Crown fins */}
+      <mesh castShadow position={[0, height + 1.1, -depth * 0.05]}>
+        <boxGeometry args={[width * 0.35, 1.1, 0.25]} />
+        <meshStandardMaterial color={palette.trim} metalness={0.4} />
+      </mesh>
+
       {style === 3 && (
-        <mesh castShadow receiveShadow position={[width * 0.85, height * 0.7, 0]}>
-          <boxGeometry args={[width * 0.7, height * 0.7, depth * 0.85]} />
-          <meshStandardMaterial color={palette.wall} roughness={0.6} />
-        </mesh>
-      )}
-      {/* Antenna for tall towers */}
-      {style === 0 && height > 12 && (
-        <mesh castShadow position={[0, height + 1.4, 0]}>
-          <cylinderGeometry args={[0.08, 0.12, 2.4, 8]} />
-          <meshStandardMaterial color="#d0d6de" metalness={0.6} />
-        </mesh>
-      )}
-      {/* Floor bands */}
-      {Array.from({ length: Math.min(Math.floor(height / 3), 6) }).map((_, i) => (
         <mesh
-          key={i}
-          position={[width / 2 + 0.02, 1.4 + i * 2.6, 0]}
+          castShadow
+          receiveShadow
+          position={[width * 0.85, height * 0.55, 0]}
         >
-          <boxGeometry args={[0.06, 0.9, depth * 0.7]} />
-          <meshStandardMaterial
-            color="#dcefff"
-            emissive="#7eb6ff"
-            emissiveIntensity={0.2}
-          />
+          <boxGeometry args={[width * 0.7, height * 0.85, depth * 0.85]} />
+          <meshStandardMaterial color={palette.wall} roughness={0.58} />
         </mesh>
-      ))}
-    </RigidBody>
+      )}
+
+      {style === 0 && height > 12 && (
+        <mesh castShadow position={[0, height + 2.2, 0]}>
+          <cylinderGeometry args={[0.08, 0.14, 3.2, 8]} />
+          <meshStandardMaterial color="#d0d6de" metalness={0.65} />
+        </mesh>
+      )}
+
+      {style === 1 && (
+        <mesh
+          castShadow
+          receiveShadow
+          position={[0, 1.6, depth / 2 + 1.4]}
+        >
+          <boxGeometry args={[width * 0.9, 3.2, 2.4]} />
+          <meshStandardMaterial color={palette.wall} roughness={0.65} />
+        </mesh>
+      )}
+    </group>
   );
 }
 
@@ -428,7 +591,7 @@ function RepositoryLabel({
   return (
     <Html
       center
-      position={[0, height + 1.2, 0]}
+      position={[0, height + 1.6, 0]}
       distanceFactor={18}
       style={{ pointerEvents: "none" }}
     >
@@ -440,10 +603,6 @@ function RepositoryLabel({
   );
 }
 
-/**
- * The player's garage — a drive-in home base, not a box.
- * Bay opens toward town (-Z). Car spawns inside facing out — "leaving the garage".
- */
 function StarterGarage({
   position,
   level,
@@ -454,45 +613,38 @@ function StarterGarage({
   const w = 8.4;
   const d = 7;
   const h = 3.9 + Math.max(0, level - 1) * 0.6;
-  const wall = "#4f74a8";
-  const trim = "#243248";
-  // Opening faces town (-Z); back wall is +Z
+  const wall = "#4a6f9e";
+  const trim = "#1e2a3a";
   const backZ = d / 2 - 0.15;
   const openZ = -d / 2 + 0.15;
 
   return (
     <group position={position}>
       <RigidBody type="fixed" colliders="cuboid">
-        {/* Back wall (+Z) */}
         <mesh castShadow receiveShadow position={[0, h / 2, backZ]}>
           <boxGeometry args={[w, h, 0.3]} />
-          <meshStandardMaterial color={wall} roughness={0.7} />
+          <meshStandardMaterial color={wall} roughness={0.65} />
         </mesh>
-        {/* Side walls */}
         <mesh castShadow receiveShadow position={[-w / 2 + 0.15, h / 2, 0]}>
           <boxGeometry args={[0.3, h, d]} />
-          <meshStandardMaterial color={wall} roughness={0.7} />
+          <meshStandardMaterial color={wall} roughness={0.65} />
         </mesh>
         <mesh castShadow receiveShadow position={[w / 2 - 0.15, h / 2, 0]}>
           <boxGeometry args={[0.3, h, d]} />
-          <meshStandardMaterial color={wall} roughness={0.7} />
+          <meshStandardMaterial color={wall} roughness={0.65} />
         </mesh>
-        {/* Roof */}
-        <mesh castShadow receiveShadow position={[0, h + 0.15, 0]}>
-          <boxGeometry args={[w + 0.5, 0.3, d + 0.5]} />
-          <meshStandardMaterial color={trim} roughness={0.8} />
+        <mesh castShadow receiveShadow position={[0, h + 0.18, 0]}>
+          <boxGeometry args={[w + 0.6, 0.36, d + 0.6]} />
+          <meshStandardMaterial color={trim} roughness={0.75} />
         </mesh>
-        {/* Header above the bay opening (-Z) */}
         <mesh castShadow position={[0, h - 0.45, openZ]}>
           <boxGeometry args={[w, 0.9, 0.3]} />
-          <meshStandardMaterial color={wall} roughness={0.7} />
+          <meshStandardMaterial color={wall} roughness={0.65} />
         </mesh>
-        {/* Workbench along the back wall */}
         <mesh castShadow position={[-w / 2 + 1.6, 0.55, backZ - 0.75]}>
           <boxGeometry args={[2.6, 1.1, 1.1]} />
           <meshStandardMaterial color="#5c5346" roughness={0.85} />
         </mesh>
-        {/* Tire stack */}
         {[0.26, 0.72, 1.18].map((y, i) => (
           <mesh key={i} castShadow position={[w / 2 - 1.3, y, backZ - 1.05]}>
             <cylinderGeometry args={[0.52, 0.52, 0.4, 14]} />
@@ -501,50 +653,45 @@ function StarterGarage({
         ))}
       </RigidBody>
 
-      {/* Concrete apron rolling out toward town */}
       <mesh receiveShadow rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, -2]}>
-        <planeGeometry args={[w + 1, d + 8]} />
-        <meshStandardMaterial color="#6d7480" roughness={0.95} />
+        <planeGeometry args={[w + 2, d + 10]} />
+        <meshStandardMaterial color="#6a727e" roughness={0.94} />
       </mesh>
-      {/* Tool board on the back wall */}
+      {/* Bay floor lanes */}
+      {[-1.6, 1.6].map((x) => (
+        <mesh
+          key={x}
+          receiveShadow
+          rotation={[-Math.PI / 2, 0, 0]}
+          position={[x, 0.03, -0.5]}
+        >
+          <planeGeometry args={[0.12, 5]} />
+          <meshStandardMaterial color="#e8d998" />
+        </mesh>
+      ))}
       <mesh position={[1.2, 1.9, backZ - 0.17]}>
         <boxGeometry args={[2.2, 1.3, 0.06]} />
         <meshStandardMaterial color="#7a4a35" roughness={0.8} />
       </mesh>
-      {/* Interior ceiling strip light */}
       <mesh position={[0, h - 0.2, 0]}>
-        <boxGeometry args={[2.6, 0.08, 0.3]} />
-        <meshStandardMaterial
-          color="#fff7dd"
-          emissive="#ffedb8"
-          emissiveIntensity={1.1}
-        />
+        <boxGeometry args={[2.8, 0.1, 0.35]} />
+        <meshStandardMaterial color="#fff7dd" emissive="#ffedb8" emissiveIntensity={1.15} />
       </mesh>
-      <pointLight position={[0, h - 0.6, 0]} color="#ffedb8" intensity={9} distance={12} />
-      {/* Sign above the bay (facing town) */}
-      <mesh castShadow position={[0, h + 0.85, openZ - 0.1]}>
-        <boxGeometry args={[3.6, 0.85, 0.18]} />
-        <meshStandardMaterial color={trim} roughness={0.6} />
-      </mesh>
-      <mesh position={[0, h + 0.85, openZ - 0.2]}>
-        <boxGeometry args={[3.3, 0.55, 0.02]} />
-        <meshStandardMaterial
-          color="#9ed7ff"
-          emissive="#4aa3ff"
-          emissiveIntensity={0.6}
-        />
+      <pointLight position={[0, h - 0.6, 0]} color="#ffedb8" intensity={11} distance={14} />
+      <mesh castShadow position={[0, h + 0.95, openZ - 0.12]}>
+        <boxGeometry args={[3.8, 0.9, 0.2]} />
+        <meshStandardMaterial color={trim} />
       </mesh>
       <Html
-        position={[0, h + 0.85, openZ - 0.35]}
+        position={[0, h + 0.95, openZ - 0.4]}
         center
         distanceFactor={14}
         style={{ pointerEvents: "none" }}
       >
         <div className="garage-sign">HOME GARAGE</div>
       </Html>
-      {/* Future hook: park / swap cars here */}
       <Html
-        position={[0, 1.2, openZ - 0.2]}
+        position={[0, 1.2, openZ - 0.25]}
         center
         distanceFactor={12}
         style={{ pointerEvents: "none" }}
@@ -564,17 +711,21 @@ function Tree({
 }) {
   return (
     <group position={position} scale={scale}>
-      <mesh castShadow position={[0, 0.75, 0]}>
-        <cylinderGeometry args={[0.18, 0.26, 1.5, 7]} />
-        <meshStandardMaterial color="#5a4030" roughness={0.9} />
+      <mesh castShadow position={[0, 0.85, 0]}>
+        <cylinderGeometry args={[0.16, 0.28, 1.7, 7]} />
+        <meshStandardMaterial color="#4a3828" roughness={0.92} />
       </mesh>
-      <mesh castShadow position={[0, 2.1, 0]}>
-        <icosahedronGeometry args={[1.15, 0]} />
-        <meshStandardMaterial color="#2f6e3c" roughness={0.85} />
+      <mesh castShadow position={[0, 2.35, 0]}>
+        <icosahedronGeometry args={[1.25, 0]} />
+        <meshStandardMaterial color="#2d6a38" roughness={0.88} />
       </mesh>
-      <mesh castShadow position={[0.35, 2.55, -0.2]}>
-        <icosahedronGeometry args={[0.7, 0]} />
-        <meshStandardMaterial color="#3a8350" roughness={0.85} />
+      <mesh castShadow position={[0.4, 2.9, -0.15]}>
+        <icosahedronGeometry args={[0.75, 0]} />
+        <meshStandardMaterial color="#3a8548" roughness={0.88} />
+      </mesh>
+      <mesh castShadow position={[-0.35, 2.7, 0.25]}>
+        <icosahedronGeometry args={[0.55, 0]} />
+        <meshStandardMaterial color="#255c30" roughness={0.9} />
       </mesh>
     </group>
   );
@@ -583,21 +734,37 @@ function Tree({
 function StreetLamp({ position }: { position: [number, number, number] }) {
   return (
     <group position={position}>
-      <mesh castShadow position={[0, 2, 0]}>
-        <cylinderGeometry args={[0.08, 0.12, 4, 8]} />
-        <meshStandardMaterial color="#2a3038" metalness={0.4} />
+      <mesh castShadow position={[0, 2.15, 0]}>
+        <cylinderGeometry args={[0.07, 0.12, 4.3, 8]} />
+        <meshStandardMaterial color="#242a32" metalness={0.45} />
       </mesh>
-      <mesh position={[0.55, 3.9, 0]}>
-        <boxGeometry args={[1.1, 0.08, 0.08]} />
-        <meshStandardMaterial color="#2a3038" />
+      <mesh position={[0.65, 4.15, 0]}>
+        <boxGeometry args={[1.3, 0.08, 0.08]} />
+        <meshStandardMaterial color="#242a32" />
       </mesh>
-      <mesh position={[1.0, 3.7, 0]}>
-        <sphereGeometry args={[0.18, 10, 10]} />
+      <mesh position={[1.15, 3.95, 0]}>
+        <sphereGeometry args={[0.2, 10, 10]} />
         <meshStandardMaterial
-          color="#fff2c8"
-          emissive="#ffd27a"
-          emissiveIntensity={0.85}
+          color="#fff1c4"
+          emissive="#ffc978"
+          emissiveIntensity={1.1}
         />
+      </mesh>
+      <pointLight position={[1.15, 3.7, 0]} color="#ffd9a0" intensity={4} distance={14} />
+    </group>
+  );
+}
+
+function Planter({ position }: { position: [number, number, number] }) {
+  return (
+    <group position={position}>
+      <mesh castShadow receiveShadow position={[0, 0.35, 0]}>
+        <boxGeometry args={[1.4, 0.7, 1.4]} />
+        <meshStandardMaterial color="#6e5748" roughness={0.9} />
+      </mesh>
+      <mesh castShadow position={[0, 1.1, 0]}>
+        <icosahedronGeometry args={[0.55, 0]} />
+        <meshStandardMaterial color="#3a7a45" roughness={0.85} />
       </mesh>
     </group>
   );
@@ -606,42 +773,19 @@ function StreetLamp({ position }: { position: [number, number, number] }) {
 function starterDims(kind: string, level: number) {
   const base =
     kind === "town_center"
-      ? { w: 7.2, h: 7.5, d: 6.2 }
-      : kind === "garage"
-        ? { w: 7.5, h: 3.6, d: 6 }
-        : kind === "fuel_station"
-          ? { w: 5.5, h: 3.2, d: 4.5 }
-          : kind === "coffee_shop"
-            ? { w: 4.8, h: 3.4, d: 4.2 }
-            : kind === "workshop"
-              ? { w: 5.6, h: 3.8, d: 5 }
-              : { w: 4.6, h: 3.5, d: 4 };
+      ? { w: 7.4, h: 8.2, d: 6.4 }
+      : kind === "fuel_station"
+        ? { w: 5.6, h: 3.4, d: 4.6 }
+        : kind === "coffee_shop"
+          ? { w: 4.9, h: 3.6, d: 4.3 }
+          : kind === "workshop"
+            ? { w: 5.8, h: 4.0, d: 5.1 }
+            : { w: 4.7, h: 3.7, d: 4.1 };
   return {
     w: base.w,
     d: base.d,
     h: base.h + Math.max(0, level - 1) * 1.7,
   };
-}
-
-function windowSlots(
-  dims: { w: number; h: number; d: number },
-  level: number,
-) {
-  const floors = Math.min(1 + level, 5);
-  const slots: Array<{ pos: [number, number, number]; size: [number, number, number] }> = [];
-  for (let f = 0; f < floors; f++) {
-    const y = 1.5 + f * 1.7;
-    if (y > dims.h - 0.6) break;
-    slots.push({
-      pos: [-dims.w * 0.22, y, dims.d / 2 + 0.03],
-      size: [0.7, 0.85, 0.08],
-    });
-    slots.push({
-      pos: [dims.w * 0.22, y, dims.d / 2 + 0.03],
-      size: [0.7, 0.85, 0.08],
-    });
-  }
-  return slots;
 }
 
 function hashId(id: string): number {
@@ -657,45 +801,34 @@ const STARTER_PALETTE: Record<
   string,
   { wall: string; trim: string; accent: string }
 > = {
-  garage: { wall: "#4f74a8", trim: "#243248", accent: "#7eb0e8" },
-  starter_home: { wall: "#c98462", trim: "#5a3428", accent: "#e8b892" },
-  town_center: { wall: "#5d9370", trim: "#2a4032", accent: "#9fd4ae" },
-  fuel_station: { wall: "#d4a054", trim: "#5a4020", accent: "#f0c878" },
-  coffee_shop: { wall: "#8f6b4d", trim: "#3a2a1e", accent: "#c49a72" },
-  workshop: { wall: "#6e7784", trim: "#2c323c", accent: "#a8b0bc" },
+  garage: { wall: "#4a6f9e", trim: "#1e2a3a", accent: "#7eb0e8" },
+  starter_home: { wall: "#c67a58", trim: "#5a3224", accent: "#e8b892" },
+  town_center: { wall: "#568a6a", trim: "#24382c", accent: "#9fd4ae" },
+  fuel_station: { wall: "#d09a48", trim: "#5a3c18", accent: "#f0c878" },
+  coffee_shop: { wall: "#8a6548", trim: "#3a281c", accent: "#c49a72" },
+  workshop: { wall: "#687280", trim: "#2a323c", accent: "#a8b0bc" },
 };
 
 const REPO_PALETTES = [
-  { wall: "#5b4f9a", trim: "#2a2448", glow: "#9b7dff" },
+  { wall: "#4f6488", trim: "#243048", glow: "#7eb6ff" },
   { wall: "#3d6d8c", trim: "#1c3344", glow: "#6ec8ff" },
   { wall: "#6a5a48", trim: "#32281e", glow: "#e0b888" },
   { wall: "#4a6d5c", trim: "#20342c", glow: "#7ed9b0" },
-  { wall: "#7a4e6a", trim: "#3a2434", glow: "#e89bc8" },
+  { wall: "#6a5568", trim: "#342430", glow: "#e8a8c8" },
   { wall: "#4e5a72", trim: "#242c3a", glow: "#9eb6ff" },
 ] as const;
 
 const TREE_SPOTS: [number, number][] = [
-  [-22, 14],
-  [-18, -12],
-  [22, 10],
-  [16, -18],
-  [-28, -4],
-  [26, -8],
-  [-14, 22],
-  [12, 24],
-  [-32, 18],
-  [30, -22],
-  [-10, 30],
-  [18, 28],
+  [-22, 14], [-18, -12], [22, 10], [16, -18], [-28, -4], [26, -8],
+  [-14, 22], [12, 24], [-32, 18], [30, -22], [-10, 30], [18, 28],
+  [-25, -28], [25, -32], [-8, 16], [9, 18], [-30, 8], [32, 4],
 ];
 
 const LAMP_SPOTS: [number, number][] = [
-  [-7, 8],
-  [7, 8],
-  [-7, -8],
-  [7, -8],
-  [-7, -28],
-  [7, -28],
-  [-24, -20],
-  [24, -20],
+  [-7, 8], [7, 8], [-7, -8], [7, -8], [-7, -28], [7, -28],
+  [-24, -20], [24, -20], [-7, 18], [7, 18], [-7, -40], [7, -40],
+];
+
+const PLANTER_SPOTS: [number, number][] = [
+  [-10, -16], [10, -16], [-10, -24], [10, -24], [-16, 2], [16, 2],
 ];

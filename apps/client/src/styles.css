@@ -5,8 +5,8 @@
   --accent-warm: #f0a05a;
   --text: #e8eef6;
   --muted: #8aa0b8;
-  --hud-glass: rgba(12, 20, 32, 0.72);
-  --hud-strong: rgba(8, 15, 25, 0.88);
+  --hud-glass: rgba(10, 16, 26, 0.82);
+  --hud-strong: rgba(6, 12, 20, 0.92);
   --line: rgba(255, 255, 255, 0.1);
   --shadow: 0 20px 55px rgba(0, 0, 0, 0.3);
   font-family: "Space Grotesk", system-ui, sans-serif;
@@ -304,9 +304,9 @@ button:disabled {
 .repo-label,
 .access-gate-label {
   width: max-content;
-  border: 1px solid rgba(255,255,255,.12);
-  background: rgba(7,13,22,.84);
-  box-shadow: 0 8px 24px rgba(0,0,0,.3);
+  border: 1px solid rgba(255,255,255,.16);
+  background: rgba(6,12,20,.9);
+  box-shadow: 0 8px 24px rgba(0,0,0,.4);
   backdrop-filter: blur(8px);
   color: var(--text);
   font-family: "IBM Plex Mono", monospace;

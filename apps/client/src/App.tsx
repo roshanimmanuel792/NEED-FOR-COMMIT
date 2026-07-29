@@ -405,8 +405,8 @@ export function App() {
   return (
     <>
       <Canvas shadows camera={{ position: [0, 8, 18], fov: 55 }}>
-        <color attach="background" args={["#9bb6cc"]} />
-        <fog attach="fog" args={["#9bb6cc", 70, 230]} />
+        <color attach="background" args={["#c9a882"]} />
+        <fog attach="fog" args={["#c9a882", 55, 210]} />
         <Suspense fallback={null}>
           <Physics gravity={[0, -18, 0]}>
             <GameScene

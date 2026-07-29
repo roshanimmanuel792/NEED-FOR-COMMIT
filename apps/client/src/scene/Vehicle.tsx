@@ -199,39 +199,96 @@ export function Vehicle({
       ccd
       canSleep={false}
     >
+      {/* Chassis */}
       <mesh castShadow position={[0, 0.42, 0]}>
         <boxGeometry args={[1.85, 0.5, 3.7]} />
-        <meshStandardMaterial color="#2fd48a" metalness={0.45} roughness={0.35} />
+        <meshStandardMaterial color="#2fd48a" metalness={0.55} roughness={0.28} />
       </mesh>
+      {/* Lower trim / skirt */}
+      <mesh castShadow position={[0, 0.18, 0]}>
+        <boxGeometry args={[1.92, 0.12, 3.75]} />
+        <meshStandardMaterial color="#0e161c" metalness={0.4} roughness={0.55} />
+      </mesh>
+      {/* Cabin */}
       <mesh castShadow position={[0, 0.92, -0.15]}>
         <boxGeometry args={[1.55, 0.48, 1.9]} />
-        <meshStandardMaterial color="#152028" metalness={0.25} roughness={0.25} />
+        <meshStandardMaterial color="#121c24" metalness={0.35} roughness={0.22} />
       </mesh>
+      {/* Windshield */}
       <mesh position={[0, 0.95, 0.55]}>
         <boxGeometry args={[1.4, 0.28, 0.08]} />
         <meshStandardMaterial
-          color="#9ed7ff"
-          emissive="#4aa3ff"
-          emissiveIntensity={0.15}
+          color="#b8e0ff"
+          emissive="#ffb86b"
+          emissiveIntensity={0.12}
+          metalness={0.2}
+          roughness={0.15}
           transparent
-          opacity={0.85}
+          opacity={0.88}
         />
       </mesh>
+      {/* Rear glass */}
+      <mesh position={[0, 0.95, -1.05]}>
+        <boxGeometry args={[1.35, 0.26, 0.06]} />
+        <meshStandardMaterial
+          color="#8ec4e8"
+          metalness={0.25}
+          roughness={0.18}
+          transparent
+          opacity={0.75}
+        />
+      </mesh>
+      {/* Headlights */}
+      <mesh position={[-0.62, 0.42, 1.86]}>
+        <boxGeometry args={[0.35, 0.16, 0.08]} />
+        <meshStandardMaterial
+          color="#fff6e0"
+          emissive="#ffe8b0"
+          emissiveIntensity={0.85}
+        />
+      </mesh>
+      <mesh position={[0.62, 0.42, 1.86]}>
+        <boxGeometry args={[0.35, 0.16, 0.08]} />
+        <meshStandardMaterial
+          color="#fff6e0"
+          emissive="#ffe8b0"
+          emissiveIntensity={0.85}
+        />
+      </mesh>
+      {/* Taillights */}
+      <mesh position={[-0.62, 0.42, -1.86]}>
+        <boxGeometry args={[0.38, 0.14, 0.08]} />
+        <meshStandardMaterial
+          color="#ff4a4a"
+          emissive="#ff3030"
+          emissiveIntensity={0.55}
+        />
+      </mesh>
+      <mesh position={[0.62, 0.42, -1.86]}>
+        <boxGeometry args={[0.38, 0.14, 0.08]} />
+        <meshStandardMaterial
+          color="#ff4a4a"
+          emissive="#ff3030"
+          emissiveIntensity={0.55}
+        />
+      </mesh>
+      {/* Wheels + hubs */}
       {[
         [-0.88, 0.28, 1.15],
         [0.88, 0.28, 1.15],
         [-0.88, 0.28, -1.15],
         [0.88, 0.28, -1.15],
       ].map((pos, i) => (
-        <mesh
-          key={i}
-          castShadow
-          position={pos as [number, number, number]}
-          rotation={[0, 0, Math.PI / 2]}
-        >
-          <cylinderGeometry args={[0.34, 0.34, 0.3, 14]} />
-          <meshStandardMaterial color="#111418" roughness={0.85} />
-        </mesh>
+        <group key={i} position={pos as [number, number, number]}>
+          <mesh castShadow rotation={[0, 0, Math.PI / 2]}>
+            <cylinderGeometry args={[0.34, 0.34, 0.3, 16]} />
+            <meshStandardMaterial color="#0c1014" roughness={0.9} />
+          </mesh>
+          <mesh rotation={[0, 0, Math.PI / 2]}>
+            <cylinderGeometry args={[0.16, 0.16, 0.32, 10]} />
+            <meshStandardMaterial color="#8a94a0" metalness={0.65} roughness={0.35} />
+          </mesh>
+        </group>
       ))}
     </RigidBody>
   );
