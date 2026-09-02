@@ -1,5 +1,6 @@
 import { useFrame } from "@react-three/fiber";
 import {
+  CuboidCollider,
   RigidBody,
   type RapierRigidBody,
 } from "@react-three/rapier";
@@ -190,7 +191,7 @@ export function Vehicle({
   return (
     <RigidBody
       ref={localRef}
-      colliders="cuboid"
+      colliders={false}
       position={spawn}
       mass={280}
       linearDamping={0.05}
@@ -199,6 +200,7 @@ export function Vehicle({
       ccd
       canSleep={false}
     >
+      <CuboidCollider args={[0.93, 0.38, 1.86]} position={[0, 0.42, 0]} />
       {/* Chassis */}
       <mesh castShadow position={[0, 0.42, 0]}>
         <boxGeometry args={[1.85, 0.5, 3.7]} />

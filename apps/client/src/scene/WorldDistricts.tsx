@@ -1,7 +1,34 @@
+/**
+ * Districts.
+ *
+ * Two ideas drive this file.
+ *
+ * 1. Identity. Each district gets its own architectural language, palette,
+ *    density and ground treatment, so arriving somewhere new reads instantly
+ *    (docs/WORLD.md — districts are destinations, not decoration).
+ *
+ * 2. Repository buildings displace generic city. Filler blocks are culled
+ *    wherever a repository plot sits, so as the player syncs more repositories
+ *    their buildings literally replace the anonymous skyline. That is the
+ *    clearest possible statement of "your code builds your city", and it also
+ *    fixes a real bug: the persisted repository grid (rows at z = -56, -69, …)
+ *    marched straight into Downtown's hard-coded towers and intersected them.
+ */
+
 import { Html } from "@react-three/drei";
-import { RigidBody } from "@react-three/rapier";
+import { CuboidCollider, RigidBody } from "@react-three/rapier";
+import { useMemo } from "react";
 import type { DistrictType } from "@nfc/types";
-import type { DistrictRegion, GeneratedWorldLayout } from "@nfc/world";
+import type { DistrictRegion, GeneratedWorldLayout, StarterPlot } from "@nfc/world";
+import { LodDecor } from "./world/Building";
+import { fillerSpec, type DetailLevel } from "./world/buildingSpec";
+import { box, cone, cylinder, groundPlane, quadTiled } from "./world/geometry";
+import { StaticInstances, type InstanceTransform } from "./world/Instanced";
+import { glow, paint, solid, surfaceMaterial } from "./world/materials";
+import { DISTRICT_STYLE, NEUTRAL } from "./world/palette";
+import { DISTRICT_ROADS, REPO_COLUMNS } from "./world/layout";
+import { Roads } from "./world/Roads";
+import { chance, mulberry32, pick, range, rangeInt } from "./world/rng";
 
 const DISPLAY: Record<DistrictType, string> = {
   starter_town: "Starter Town",
@@ -13,27 +40,51 @@ const DISPLAY: Record<DistrictType, string> = {
   ai_district: "AI District",
 };
 
-export function WorldDistricts({ layout }: { layout: GeneratedWorldLayout }) {
-  const unlocked = new Set(
-    layout.unlockedDistricts ?? ["starter_town", "downtown"],
+const UNLOCK_LEVEL: Record<DistrictType, number> = {
+  starter_town: 1,
+  downtown: 1,
+  harbor: 8,
+  industrial: 10,
+  airport: 20,
+  mountains: 35,
+  ai_district: 40,
+};
+
+export function WorldDistricts({
+  layout,
+  repoPlots,
+  rows,
+}: {
+  layout: GeneratedWorldLayout;
+  repoPlots: StarterPlot[];
+  rows: number;
+}) {
+  const unlocked = useMemo(
+    () => new Set(layout.unlockedDistricts ?? ["starter_town", "downtown"]),
+    [layout.unlockedDistricts],
   );
+
+  const roadLevels = useMemo(() => {
+    const find = (type: string) =>
+      layout.roads?.find((road) => road.type === type)?.level ?? 1;
+    return { main: find("main"), neighborhood: find("neighborhood") };
+  }, [layout.roads]);
+
   return (
     <group>
+      <Roads segments={DISTRICT_ROADS} levels={roadLevels} />
       {layout.districtRegions
         .filter((region) => region.type !== "starter_town")
         .map((region) => (
           <District
             key={region.type}
             region={region}
+            seed={layout.seed}
             unlocked={unlocked.has(region.type)}
+            repoPlots={repoPlots}
+            rows={rows}
           />
         ))}
-      <Highway position={[0, 0.04, -110]} size={[11, 150]} />
-      <Highway position={[-62, 0.041, -105]} size={[125, 10]} />
-      <Highway position={[62, 0.041, -105]} size={[125, 10]} />
-      <Highway position={[0, 0.042, -205]} size={[11, 95]} />
-      <Highway position={[-66, 0.043, -220]} size={[130, 10]} />
-      <Highway position={[66, 0.043, -220]} size={[130, 10]} />
       {layout.districtRegions.map((region) =>
         region.type === "starter_town" || unlocked.has(region.type) ? null : (
           <AccessGate key={`gate-${region.type}`} region={region} />
@@ -45,431 +96,645 @@ export function WorldDistricts({ layout }: { layout: GeneratedWorldLayout }) {
 
 function District({
   region,
+  seed,
   unlocked,
+  repoPlots,
+  rows,
 }: {
   region: DistrictRegion;
+  seed: number;
   unlocked: boolean;
+  repoPlots: StarterPlot[];
+  rows: number;
 }) {
   const [x, , z] = region.center;
   const [width, depth] = region.size;
-  const ground = unlocked ? region.accent : "#3a4650";
+  const style = DISTRICT_STYLE[region.type];
+
   return (
     <group>
-      <mesh receiveShadow position={[x, 0.012, z]} rotation={[-Math.PI / 2, 0, 0]}>
-        <planeGeometry args={[width, depth]} />
-        <meshStandardMaterial color={ground} roughness={0.92} />
-      </mesh>
-      {!unlocked && (
-        <mesh receiveShadow position={[x, 0.02, z]} rotation={[-Math.PI / 2, 0, 0]}>
-          <planeGeometry args={[width * 0.92, depth * 0.92]} />
-          <meshStandardMaterial color="#2a333c" roughness={1} />
-        </mesh>
-      )}
+      <mesh
+        receiveShadow
+        position={[x, 0.01, z]}
+        geometry={groundPlane(width, depth, 8)}
+        material={surfaceMaterial({
+          kind: unlocked ? style.groundSurface : "dirt",
+          color: unlocked ? style.ground : "#4b4f54",
+        })}
+      />
       <Html
         center
-        position={[x, 8, z]}
-        distanceFactor={35}
+        position={[x, unlocked ? 26 : 12, z]}
+        distanceFactor={38}
         style={{ pointerEvents: "none" }}
+        zIndexRange={[6, 0]}
       >
         <div className={`district-label ${unlocked ? "is-open" : ""}`}>
-          <span>{unlocked ? "OPEN" : "LOCKED"}</span>
+          <span>{unlocked ? "OPEN" : `LEVEL ${UNLOCK_LEVEL[region.type]}`}</span>
           <strong>{DISPLAY[region.type]}</strong>
         </div>
       </Html>
       {unlocked ? (
-        <DistrictProps region={region} />
+        <>
+          <DistrictBlocks
+            region={region}
+            seed={seed}
+            repoPlots={repoPlots}
+            rows={rows}
+          />
+          <DistrictCharacter region={region} seed={seed} />
+        </>
       ) : (
-        <LockedSilhouette region={region} />
+        <LockedSilhouette region={region} seed={seed} />
       )}
     </group>
   );
 }
 
-function LockedSilhouette({ region }: { region: DistrictRegion }) {
+/**
+ * Locked districts read as construction sites rather than grey boxes: you can
+ * see something is coming, which is what makes the unlock feel earned.
+ */
+function LockedSilhouette({ region, seed }: { region: DistrictRegion; seed: number }) {
   const [x, , z] = region.center;
+  const shells = useMemo<InstanceTransform[]>(() => {
+    const rng = mulberry32(seed ^ region.type.length * 7919);
+    const items: InstanceTransform[] = [];
+    for (let i = 0; i < 14; i += 1) {
+      const h = range(rng, 4, 13);
+      items.push({
+        position: [
+          x + range(rng, -region.size[0] * 0.36, region.size[0] * 0.36),
+          h / 2,
+          z + range(rng, -region.size[1] * 0.36, region.size[1] * 0.36),
+        ],
+        rotation: [0, rangeInt(rng, 0, 3) * (Math.PI / 2), 0],
+        scale: [range(rng, 6, 11), h, range(rng, 6, 11)],
+      });
+    }
+    return items;
+  }, [region, seed, x, z]);
+
+  const cranes = useMemo<InstanceTransform[]>(() => {
+    const rng = mulberry32(seed ^ 0x51de);
+    return Array.from({ length: 3 }, () => ({
+      position: [
+        x + range(rng, -region.size[0] * 0.3, region.size[0] * 0.3),
+        11,
+        z + range(rng, -region.size[1] * 0.3, region.size[1] * 0.3),
+      ] as [number, number, number],
+      rotation: [0, rng() * Math.PI, 0] as [number, number, number],
+    }));
+  }, [region, seed, x, z]);
+
   return (
     <group>
-      {[-22, -8, 6, 20].map((dx, i) => {
-        const h = 5 + i * 2.4;
-        return (
-          <group key={dx}>
-            <mesh castShadow position={[x + dx, h / 2, z + (i % 2 ? 12 : -10)]}>
-              <boxGeometry args={[7, h, 7]} />
-              <meshStandardMaterial color="#4a5560" roughness={0.95} />
-            </mesh>
-            <mesh position={[x + dx, h + 0.6, z + (i % 2 ? 12 : -10)]}>
-              <boxGeometry args={[5, 1.2, 5]} />
-              <meshStandardMaterial color="#3a424c" />
-            </mesh>
-          </group>
-        );
-      })}
+      <StaticInstances
+        geometry={box(1, 1, 1)}
+        material={solid({ color: "#565c62", roughness: 1 })}
+        transforms={shells}
+        castShadow
+        receiveShadow
+      />
+      <StaticInstances
+        geometry={cylinder(0.3, 0.42, 22, 6)}
+        material={solid({ color: "#8a6a3a", roughness: 0.7, metalness: 0.3 })}
+        transforms={cranes}
+        castShadow
+      />
+      <StaticInstances
+        geometry={box(16, 0.4, 0.4)}
+        material={solid({ color: "#8a6a3a", roughness: 0.7, metalness: 0.3 })}
+        transforms={cranes.map((crane) => ({
+          ...crane,
+          position: [crane.position[0] - 5, 21, crane.position[2]],
+        }))}
+        castShadow
+      />
     </group>
   );
 }
 
-function DistrictProps({ region }: { region: DistrictRegion }) {
-  const [x, , z] = region.center;
-  if (region.terrain === "coast") return <HarborDistrict x={x} z={z} />;
-  if (region.terrain === "industrial") return <IndustrialDistrict x={x} z={z} />;
-  if (region.terrain === "airport") return <AirportDistrict x={x} z={z} />;
-  if (region.terrain === "mountain") return <MountainDistrict x={x} z={z} />;
-  if (region.terrain === "future") return <AiDistrict x={x} z={z} />;
-  return <DowntownBlocks x={x} z={z} />;
-}
+/**
+ * Filler architecture on a block grid, skipping any cell occupied by a
+ * repository building.
+ */
+function DistrictBlocks({
+  region,
+  seed,
+  repoPlots,
+  rows,
+}: {
+  region: DistrictRegion;
+  seed: number;
+  repoPlots: StarterPlot[];
+  rows: number;
+}) {
+  const style = DISTRICT_STYLE[region.type];
 
-function HarborDistrict({ x, z }: { x: number; z: number }) {
+  const blocks = useMemo(() => {
+    const [cx, , cz] = region.center;
+    const [width, depth] = region.size;
+    const rng = mulberry32(seed ^ (region.type.length * 2654435761));
+    const cols = Math.max(3, Math.round(width / 21));
+    const lines = Math.max(3, Math.round(depth / 20));
+    const stepX = width / cols;
+    const stepZ = depth / lines;
+
+    // Reserved band: the repository grid plus its service lanes.
+    const repoMinX = REPO_COLUMNS[0]! - 8;
+    const repoMaxX = REPO_COLUMNS[REPO_COLUMNS.length - 1]! + 8;
+    const repoMinZ = -56 - rows * 13 - 8;
+    const repoMaxZ = -42;
+
+    const out: Array<{
+      key: string;
+      x: number;
+      z: number;
+      w: number;
+      d: number;
+      h: number;
+      wall: string;
+      rotation: number;
+    }> = [];
+
+    for (let col = 0; col < cols; col += 1) {
+      for (let line = 0; line < lines; line += 1) {
+        if (rng() > style.density) continue;
+        const x = cx - width / 2 + stepX * (col + 0.5) + range(rng, -1.5, 1.5);
+        const z = cz - depth / 2 + stepZ * (line + 0.5) + range(rng, -1.5, 1.5);
+
+        if (rows > 0 && x > repoMinX && x < repoMaxX && z > repoMinZ && z < repoMaxZ) {
+          continue;
+        }
+        if (
+          repoPlots.some(
+            (plot) =>
+              Math.abs(plot.position[0] - x) < 11 && Math.abs(plot.position[2] - z) < 11,
+          )
+        ) {
+          continue;
+        }
+        // Keep the arterials clear.
+        if (DISTRICT_ROADS.some((road) => nearRoad(road, x, z, 9))) continue;
+
+        const w = range(rng, 8, Math.min(17, stepX - 5));
+        const d = range(rng, 8, Math.min(16, stepZ - 5));
+        // Height falls off toward the district edges so each district has a
+        // peak instead of reading as a uniform slab of towers.
+        const centrality =
+          1 -
+          Math.min(
+            1,
+            Math.hypot((x - cx) / (width / 2), (z - cz) / (depth / 2)) * 0.85,
+          );
+        const h =
+          style.heights[0] +
+          (style.heights[1] - style.heights[0]) *
+            (0.25 + centrality * 0.6 + rng() * 0.25);
+
+        out.push({
+          key: `${region.type}:${col}:${line}`,
+          x,
+          z,
+          w,
+          d,
+          h,
+          wall: pick(rng, style.walls),
+          rotation: chance(rng, 0.5) ? Math.PI / 2 : 0,
+        });
+      }
+    }
+    return out;
+  }, [region, seed, style, repoPlots, rows]);
+
   return (
     <group>
-      <mesh receiveShadow position={[x - 34, 0.06, z]} rotation={[-Math.PI / 2, 0, 0]}>
-        <planeGeometry args={[30, 82]} />
-        <meshStandardMaterial color="#2a7a92" metalness={0.4} roughness={0.25} />
-      </mesh>
-      {/* Quay wall */}
-      <mesh castShadow position={[x - 18, 0.7, z]}>
-        <boxGeometry args={[2.2, 1.4, 80]} />
-        <meshStandardMaterial color="#6a6258" roughness={0.9} />
-      </mesh>
-      {[-28, -8, 12, 30].map((dz, i) => (
-        <group key={dz}>
-          <mesh castShadow position={[x + 8, 2.8 + i * 0.3, z + dz]}>
-            <boxGeometry args={[14, 5.6 + i * 0.6, 9]} />
-            <meshStandardMaterial color={i % 2 ? "#4d7f84" : "#5a7078"} roughness={0.7} />
-          </mesh>
-          <mesh position={[x + 8, 4.2 + i * 0.3, z + dz + 4.6]}>
-            <boxGeometry args={[9, 2, 0.12]} />
-            <meshStandardMaterial
-              color="#c8e8ff"
-              emissive="#ffb86b"
-              emissiveIntensity={0.2}
-            />
-          </mesh>
-          {/* Crane */}
-          <mesh castShadow position={[x - 8, 7, z + dz]}>
-            <cylinderGeometry args={[0.35, 0.5, 14, 8]} />
-            <meshStandardMaterial color="#c45d38" metalness={0.35} />
-          </mesh>
-          <mesh castShadow position={[x - 14, 13.5, z + dz]}>
-            <boxGeometry args={[12, 0.4, 0.4]} />
-            <meshStandardMaterial color="#c45d38" metalness={0.35} />
-          </mesh>
-        </group>
-      ))}
-      <mesh castShadow position={[x - 24, 0.55, z]}>
-        <boxGeometry args={[16, 0.45, 5]} />
-        <meshStandardMaterial color="#6b5340" />
-      </mesh>
-    </group>
-  );
-}
-
-function IndustrialDistrict({ x, z }: { x: number; z: number }) {
-  return (
-    <group>
-      {[-30, -8, 14, 34].map((dz, i) => (
-        <group key={dz}>
-          <mesh castShadow position={[x + (i % 2) * 16 - 8, 4.5, z + dz]}>
-            <boxGeometry args={[16, 9, 11]} />
-            <meshStandardMaterial
-              color={i % 2 ? "#8a6448" : "#6a737c"}
-              roughness={0.82}
-            />
-          </mesh>
-          <mesh castShadow position={[x + (i % 2) * 16 - 8, 9.3, z + dz]}>
-            <boxGeometry args={[17, 0.5, 12]} />
-            <meshStandardMaterial color="#4a5058" />
-          </mesh>
-          <mesh castShadow position={[x + 14, 10, z + dz]}>
-            <cylinderGeometry args={[1.6, 2.4, 20, 12]} />
-            <meshStandardMaterial color="#5a6068" metalness={0.4} />
-          </mesh>
-          <mesh castShadow position={[x - 16, 3.2, z + dz + 8]}>
-            <cylinderGeometry args={[2.8, 2.8, 5.5, 14]} />
-            <meshStandardMaterial color="#7a6a50" metalness={0.25} roughness={0.6} />
-          </mesh>
-        </group>
-      ))}
-    </group>
-  );
-}
-
-function AirportDistrict({ x, z }: { x: number; z: number }) {
-  return (
-    <group>
-      <mesh receiveShadow position={[x, 0.06, z]} rotation={[-Math.PI / 2, 0, 0]}>
-        <planeGeometry args={[120, 22]} />
-        <meshStandardMaterial color="#343c46" roughness={0.85} />
-      </mesh>
-      <mesh position={[x, 0.07, z]} rotation={[-Math.PI / 2, 0, 0]}>
-        <planeGeometry args={[2.2, 20]} />
-        <meshStandardMaterial color="#e8d998" />
-      </mesh>
-      {[-40, -20, 0, 20, 40].map((dx) => (
-        <mesh
-          key={dx}
-          receiveShadow
-          position={[x + dx, 0.075, z]}
-          rotation={[-Math.PI / 2, 0, 0]}
-        >
-          <planeGeometry args={[3.5, 1.2]} />
-          <meshStandardMaterial color="#e8eef4" />
-        </mesh>
-      ))}
-      <mesh castShadow position={[x, 4.8, z - 26]}>
-        <boxGeometry args={[56, 9.6, 18]} />
-        <meshStandardMaterial color="#aeb9c4" metalness={0.35} roughness={0.45} />
-      </mesh>
-      <mesh position={[x, 6.2, z - 16.9]}>
-        <boxGeometry args={[42, 4, 0.25]} />
-        <meshStandardMaterial
-          color="#d7ecff"
-          emissive="#ffc07a"
-          emissiveIntensity={0.25}
-        />
-      </mesh>
-      <mesh castShadow position={[x + 28, 2.2, z - 10]}>
-        <boxGeometry args={[12, 4.4, 8]} />
-        <meshStandardMaterial color="#8a94a0" />
-      </mesh>
-    </group>
-  );
-}
-
-function MountainDistrict({ x, z }: { x: number; z: number }) {
-  return (
-    <group>
-      {[-38, -14, 10, 34, 48].map((dx, i) => (
-        <mesh
-          key={dx}
-          castShadow
-          position={[x + dx, 8 + i * 1.8, z + (i % 2 ? 14 : -12)]}
-        >
-          <coneGeometry args={[12 + (i % 3), 16 + i * 3.5, 6]} />
-          <meshStandardMaterial
-            color={i % 2 ? "#617058" : "#748565"}
-            roughness={0.95}
-          />
-        </mesh>
-      ))}
-      {/* Snow caps */}
-      {[10, 34].map((dx, i) => (
-        <mesh
-          key={`snow-${dx}`}
-          position={[x + dx, 18 + i * 2, z + (i % 2 ? 14 : -12)]}
-        >
-          <coneGeometry args={[4.5, 5, 6]} />
-          <meshStandardMaterial color="#e8eef2" roughness={0.8} />
-        </mesh>
+      {blocks.map((block) => (
+        <BlockBuilding key={block.key} block={block} style={style} />
       ))}
     </group>
   );
 }
 
-function AiDistrict({ x, z }: { x: number; z: number }) {
-  return (
-    <group>
-      {[-30, -5, 22].map((dx, i) => (
-        <group key={dx}>
-          <mesh
-            castShadow
-            position={[x + dx, 11 + i * 2.5, z + (i % 2 ? -12 : 10)]}
-          >
-            <cylinderGeometry args={[5.5, 8.5, 22 + i * 6, 6]} />
-            <meshStandardMaterial
-              color="#5a6a88"
-              emissive="#3a4a68"
-              emissiveIntensity={0.18}
-              metalness={0.55}
-              roughness={0.28}
-            />
-          </mesh>
-          <mesh position={[x + dx, 15 + i * 2.5, z + (i % 2 ? -12 : 10)]}>
-            <torusGeometry args={[6.8, 0.18, 8, 24]} />
-            <meshStandardMaterial
-              color="#9eb6ff"
-              emissive="#6e8cff"
-              emissiveIntensity={0.35}
-            />
-          </mesh>
-        </group>
-      ))}
-    </group>
-  );
+function nearRoad(
+  road: (typeof DISTRICT_ROADS)[number],
+  x: number,
+  z: number,
+  pad: number,
+): boolean {
+  const halfAcross = road.width / 2 + pad;
+  const halfAlong = road.length / 2 + pad;
+  if (road.axis === "x") {
+    return (
+      Math.abs(x - road.x) < halfAlong && Math.abs(z - road.z) < halfAcross
+    );
+  }
+  return Math.abs(x - road.x) < halfAcross && Math.abs(z - road.z) < halfAlong;
 }
 
-const DOWNTOWN_WALLS = [
-  "#6a90a8", "#5d7f96", "#79808f", "#8a94a2", "#4f6e85", "#67788c", "#7a8fa0",
-];
-
-function DowntownBlocks({ x, z }: { x: number; z: number }) {
-  const towers: Array<{
-    dx: number;
-    dz: number;
+function BlockBuilding({
+  block,
+  style,
+}: {
+  block: {
+    key: string;
+    x: number;
+    z: number;
     w: number;
     d: number;
     h: number;
     wall: string;
-    setback: boolean;
-  }> = [];
+    rotation: number;
+  };
+  style: (typeof DISTRICT_STYLE)[DistrictType];
+}) {
+  const build = useMemo(
+    () => (detail: DetailLevel) =>
+      fillerSpec({
+        key: block.key,
+        width: block.w,
+        depth: block.d,
+        height: block.h,
+        wall: block.wall,
+        trim: style.trim,
+        accent: style.accent,
+        facade: pickFacade(style.facades, block.key),
+        lit: style.lit,
+        detail,
+      }),
+    [block, style],
+  );
 
-  for (let gx = 0; gx < 5; gx++) {
-    for (let gz = 0; gz < 4; gz++) {
-      const n = ((gx * 73856093) ^ (gz * 19349663)) >>> 0;
-      if ((gx === 2 && gz === 1) || (gx === 1 && gz === 2)) continue;
-      towers.push({
-        dx: -36 + gx * 18 + ((n >> 3) % 4) - 1.5,
-        dz: -28 + gz * 16 + ((n >> 5) % 4) - 1.5,
-        w: 6.2 + (n % 4) * 1.3,
-        d: 6.2 + ((n >> 2) % 4) * 1.1,
-        h: 9 + (n % 10) * 2.8,
-        wall: DOWNTOWN_WALLS[n % DOWNTOWN_WALLS.length]!,
-        setback: n % 3 !== 1,
-      });
-    }
+  return (
+    <>
+      <RigidBody type="fixed" colliders={false} position={[block.x, 0, block.z]}>
+        <CuboidCollider args={[block.w / 2, block.h / 2, block.d / 2]} position={[0, block.h / 2, 0]} />
+      </RigidBody>
+      <LodDecor
+        position={[block.x, 0, block.z]}
+        rotation={block.rotation}
+        build={build}
+      />
+    </>
+  );
+}
+
+function pickFacade(
+  options: (typeof DISTRICT_STYLE)[DistrictType]["facades"],
+  key: string,
+) {
+  let hash = 0;
+  for (let i = 0; i < key.length; i += 1) hash = (hash * 31 + key.charCodeAt(i)) >>> 0;
+  return options[hash % options.length]!;
+}
+
+/** Per-district landmarks: the thing you drive toward. */
+function DistrictCharacter({ region, seed }: { region: DistrictRegion; seed: number }) {
+  const [x, , z] = region.center;
+  switch (region.terrain) {
+    case "coast":
+      return <Harbor x={x} z={z} seed={seed} />;
+    case "industrial":
+      return <Industry x={x} z={z} seed={seed} />;
+    case "airport":
+      return <Airfield x={x} z={z} />;
+    case "mountain":
+      return <Mountains x={x} z={z} seed={seed} />;
+    case "future":
+      return <AiCore x={x} z={z} />;
+    default:
+      return <DowntownPlaza x={x} z={z} />;
   }
+}
+
+function Harbor({ x, z, seed }: { x: number; z: number; seed: number }) {
+  const containers = useMemo<InstanceTransform[]>(() => {
+    const rng = mulberry32(seed ^ 0xd0c);
+    const out: InstanceTransform[] = [];
+    for (let stack = 0; stack < 22; stack += 1) {
+      const bx = x + range(rng, -6, 30);
+      const bz = z + range(rng, -34, 34);
+      const height = rangeInt(rng, 1, 3);
+      for (let level = 0; level < height; level += 1) {
+        out.push({
+          position: [bx, 1.35 + level * 2.62, bz],
+          rotation: [0, chance(rng, 0.5) ? Math.PI / 2 : 0, 0],
+          scale: [1, 1, 1],
+          color: pick(rng, ["#8a4a3a", "#3f6b7a", "#6a7a44", "#8a7a3a", "#4a4f5c"]),
+        });
+      }
+    }
+    return out;
+  }, [x, z, seed]);
 
   return (
     <group>
-      <mesh receiveShadow position={[x, 0.03, z]} rotation={[-Math.PI / 2, 0, 0]}>
-        <planeGeometry args={[8, 78]} />
-        <meshStandardMaterial color="#353c48" roughness={0.88} />
-      </mesh>
+      {/* Water plane with a low-roughness, slightly metallic surface. */}
       <mesh
         receiveShadow
-        position={[x, 0.03, z - 2]}
-        rotation={[-Math.PI / 2, 0, Math.PI / 2]}
-      >
-        <planeGeometry args={[8, 88]} />
-        <meshStandardMaterial color="#353c48" roughness={0.88} />
-      </mesh>
-      <mesh receiveShadow position={[x - 6, 0.035, z + 4]} rotation={[-Math.PI / 2, 0, 0]}>
-        <planeGeometry args={[18, 14]} />
-        <meshStandardMaterial color="#7d8694" roughness={0.9} />
-      </mesh>
-      <mesh castShadow position={[x - 6, 1.6, z + 4]}>
-        <cylinderGeometry args={[1.2, 1.7, 3.2, 10]} />
-        <meshStandardMaterial color="#9fb4c8" metalness={0.45} roughness={0.4} />
-      </mesh>
-
-      {towers.map((t, i) => (
-        <group key={i}>
-          <mesh castShadow position={[x + t.dx, t.h * 0.55, z + t.dz]}>
-            <boxGeometry args={[t.w, t.h * 0.55 * 2, t.d]} />
-            <meshStandardMaterial color={t.wall} roughness={0.48} metalness={0.18} />
-          </mesh>
-          {t.setback && (
-            <mesh castShadow position={[x + t.dx, t.h + t.h * 0.18, z + t.dz]}>
-              <boxGeometry args={[t.w * 0.62, t.h * 0.36, t.d * 0.62]} />
-              <meshStandardMaterial color={t.wall} roughness={0.52} />
-            </mesh>
-          )}
-          <mesh castShadow position={[x + t.dx, t.h + 0.2, z + t.dz]}>
-            <boxGeometry args={[t.w + 0.35, 0.35, t.d + 0.35]} />
-            <meshStandardMaterial color="#2c3540" />
-          </mesh>
-          <mesh position={[x + t.dx, t.h * 0.5, z + t.dz + t.d / 2 + 0.06]}>
-            <boxGeometry args={[t.w * 0.68, t.h * 0.55, 0.1]} />
-            <meshStandardMaterial
-              color="#c6e2ff"
-              emissive="#ffb86b"
-              emissiveIntensity={0.22}
-            />
-          </mesh>
-          {/* Crown */}
-          <mesh castShadow position={[x + t.dx, t.h + (t.setback ? t.h * 0.4 : 0.9), z + t.dz]}>
-            <boxGeometry args={[t.w * 0.28, 1.4, 0.22]} />
-            <meshStandardMaterial color="#2c3540" metalness={0.35} />
-          </mesh>
+        position={[x - 40, 0.05, z]}
+        geometry={groundPlane(46, 96, 24)}
+        material={surfaceMaterial({
+          kind: "concrete",
+          color: "#2c6f80",
+          roughness: 0.16,
+          metalness: 0.55,
+        })}
+      />
+      <mesh
+        position={[x - 40, 0.07, z]}
+        geometry={groundPlane(46, 96, 24)}
+        material={glow("#6fd0e0", 0.06)}
+      />
+      {/* Quay edge */}
+      <mesh
+        castShadow
+        receiveShadow
+        position={[x - 17, 0.8, z]}
+        geometry={box(2.6, 1.6, 92)}
+        material={surfaceMaterial({ kind: "concrete", color: "#8c8478" })}
+      />
+      <StaticInstances
+        geometry={box(6, 2.6, 12)}
+        material={solid({ color: "#ffffff", roughness: 0.72, metalness: 0.15 })}
+        transforms={containers}
+        castShadow
+        receiveShadow
+      />
+      {[-26, 4, 32].map((dz) => (
+        <group key={dz} position={[x - 12, 0, z + dz]}>
+          <mesh castShadow position={[0, 11, 0]} geometry={cylinder(0.5, 0.75, 22, 8)} material={solid({ color: "#c45d38", roughness: 0.6, metalness: 0.3 })} />
+          <mesh castShadow position={[-7, 22.4, 0]} geometry={box(22, 0.7, 0.7)} material={solid({ color: "#c45d38", roughness: 0.6, metalness: 0.3 })} />
+          <mesh castShadow position={[-15, 19.5, 0]} geometry={box(1.6, 2.4, 1.6)} material={solid({ color: "#3a4048", roughness: 0.7 })} />
+          <mesh position={[-15, 17.8, 0]} geometry={box(1.2, 0.2, 1.2)} material={solid({ color: "#ffd9a0", emissive: "#ffb347", emissiveIntensity: 2 })} />
         </group>
       ))}
     </group>
   );
 }
 
-function Highway({
-  position,
-  size,
-}: {
-  position: [number, number, number];
-  size: [number, number];
-}) {
+function Industry({ x, z }: { x: number; z: number; seed: number }) {
   return (
     <group>
-      <mesh receiveShadow position={position} rotation={[-Math.PI / 2, 0, 0]}>
-        <planeGeometry args={size} />
-        <meshStandardMaterial color="#353c48" roughness={0.88} />
-      </mesh>
+      {[-30, 0, 30].map((dz, i) => (
+        <group key={dz} position={[x - 26, 0, z + dz]}>
+          <mesh
+            castShadow
+            receiveShadow
+            position={[0, 3.2, 0]}
+            geometry={cylinder(4.2, 4.2, 6.4, 16)}
+            material={surfaceMaterial({ kind: "metal", color: "#9a9488", roughness: 0.72 })}
+          />
+          <mesh
+            castShadow
+            position={[0, 6.7, 0]}
+            geometry={cylinder(4.3, 4.3, 0.6, 16)}
+            material={surfaceMaterial({ kind: "metal", color: "#6f6a60", roughness: 0.7 })}
+          />
+          <mesh
+            castShadow
+            position={[0, 8, 0]}
+            geometry={cylinder(0.18, 0.18, 2.4, 6)}
+            material={solid({ color: "#4a4f56", roughness: 0.7 })}
+          />
+          {i === 1 && (
+            <mesh
+              castShadow
+              position={[9, 15, 0]}
+              geometry={cylinder(1.5, 2.4, 30, 12)}
+              material={surfaceMaterial({ kind: "concrete", color: "#a09488" })}
+            />
+          )}
+        </group>
+      ))}
+      {/* Flare stack: the district's landmark and its night-time beacon. */}
+      <group position={[x + 30, 0, z - 24]}>
+        <mesh castShadow position={[0, 17, 0]} geometry={cylinder(0.5, 0.9, 34, 8)} material={solid({ color: "#8a7b62", roughness: 0.75 })} />
+        <mesh position={[0, 35.4, 0]} geometry={cone(1.1, 3.4, 8)} material={solid({ color: "#ff9a3c", emissive: "#ff6a1a", emissiveIntensity: 3, roughness: 0.4 })} />
+        <mesh position={[0, 35.4, 0]} geometry={cone(3.4, 8, 8)} material={glow("#ff8a3c", 0.2)} />
+      </group>
+    </group>
+  );
+}
+
+function Airfield({ x, z }: { x: number; z: number }) {
+  return (
+    <group>
       <mesh
         receiveShadow
-        position={[position[0], position[1] + 0.01, position[2]]}
+        position={[x, 0.04, z + 16]}
+        geometry={groundPlane(132, 26, 12)}
+        material={surfaceMaterial({ kind: "concrete", color: "#5e6268" })}
+      />
+      <mesh
+        position={[x, 0.06, z + 16]}
         rotation={[-Math.PI / 2, 0, 0]}
-      >
-        <planeGeometry args={[0.28, size[1] * 0.92]} />
-        <meshStandardMaterial color="#d8c98a" />
-      </mesh>
+        geometry={quadTiled(2.4, 132, 1, 16)}
+        material={paint("dash", "#e8e4d6")}
+      />
+      <mesh
+        castShadow
+        receiveShadow
+        position={[x, 5.4, z - 22]}
+        geometry={box(62, 10.8, 20)}
+        material={surfaceMaterial({ kind: "metal", color: "#aeb6be", roughness: 0.5 })}
+      />
+      <mesh
+        position={[x, 6.6, z - 11.8]}
+        geometry={box(48, 5, 0.3)}
+        material={solid({
+          color: "#cfe4f5",
+          emissive: "#ffc07a",
+          emissiveIntensity: 0.8,
+          roughness: 0.2,
+          metalness: 0.3,
+        })}
+      />
+      {/* Control tower */}
+      <group position={[x + 36, 0, z - 20]}>
+        <mesh castShadow position={[0, 11, 0]} geometry={cylinder(2.2, 3, 22, 12)} material={surfaceMaterial({ kind: "concrete", color: "#b6bcc2" })} />
+        <mesh castShadow position={[0, 23.5, 0]} geometry={cylinder(4.2, 3.6, 3.4, 12)} material={solid({ color: "#2e3a46", roughness: 0.2, metalness: 0.4, emissive: "#7fd4ff", emissiveIntensity: 0.5 })} />
+        <mesh castShadow position={[0, 25.8, 0]} geometry={cylinder(4.4, 4.4, 0.4, 12)} material={solid({ color: "#4e565f", roughness: 0.7 })} />
+      </group>
+    </group>
+  );
+}
+
+function Mountains({ x, z, seed }: { x: number; z: number; seed: number }) {
+  const peaks = useMemo(() => {
+    const rng = mulberry32(seed ^ 0x3a17);
+    return Array.from({ length: 7 }, (_, i) => ({
+      x: x + range(rng, -52, 52),
+      z: z + range(rng, -40, 40),
+      r: range(rng, 13, 24),
+      h: range(rng, 24, 52),
+      key: i,
+    }));
+  }, [x, z, seed]);
+
+  return (
+    <group>
+      {peaks.map((peak) => (
+        <group key={peak.key}>
+          <mesh
+            castShadow
+            receiveShadow
+            position={[peak.x, peak.h / 2, peak.z]}
+            geometry={cone(peak.r, peak.h, 7)}
+            material={surfaceMaterial({ kind: "dirt", color: "#6d7460", roughness: 1 })}
+          />
+          <mesh
+            position={[peak.x, peak.h - peak.h * 0.11, peak.z]}
+            geometry={cone(peak.r * 0.3, peak.h * 0.22, 7)}
+            material={solid({ color: "#e4eaee", roughness: 0.85 })}
+          />
+        </group>
+      ))}
+    </group>
+  );
+}
+
+function AiCore({ x, z }: { x: number; z: number }) {
+  return (
+    <group position={[x, 0, z]}>
+      <mesh
+        receiveShadow
+        position={[0, 0.03, 0]}
+        geometry={groundPlane(64, 64, 8)}
+        material={surfaceMaterial({ kind: "concrete", color: "#3a3f55", roughness: 0.3, metalness: 0.4 })}
+      />
+      <mesh
+        castShadow
+        position={[0, 26, 0]}
+        geometry={cylinder(3.2, 7, 52, 6)}
+        material={solid({
+          color: "#5a6390",
+          roughness: 0.22,
+          metalness: 0.65,
+          emissive: "#6e7cff",
+          emissiveIntensity: 0.35,
+        })}
+      />
+      {[16, 28, 40].map((y) => (
+        <mesh
+          key={y}
+          position={[0, y, 0]}
+          rotation={[Math.PI / 2, 0, 0]}
+          geometry={cylinder(9 - y * 0.1, 9 - y * 0.1, 0.35, 24, true)}
+          material={solid({
+            color: "#9aa8ff",
+            emissive: "#7f8cff",
+            emissiveIntensity: 2.2,
+            roughness: 0.4,
+          })}
+        />
+      ))}
+      <mesh position={[0, 53, 0]} geometry={cone(4, 9, 6)} material={glow("#8f9dff", 0.22)} />
+    </group>
+  );
+}
+
+function DowntownPlaza({ x, z }: { x: number; z: number }) {
+  return (
+    <group position={[x - 34, 0, z + 26]}>
+      <mesh
+        receiveShadow
+        position={[0, 0.035, 0]}
+        geometry={groundPlane(26, 22, 4)}
+        material={surfaceMaterial({ kind: "sidewalk", color: NEUTRAL.sidewalk })}
+      />
+      <mesh
+        castShadow
+        receiveShadow
+        position={[0, 0.5, 0]}
+        geometry={cylinder(4.4, 4.8, 1, 20)}
+        material={surfaceMaterial({ kind: "concrete", color: "#a49b90" })}
+      />
+      <mesh
+        position={[0, 1.02, 0]}
+        geometry={cylinder(4, 4, 0.14, 20)}
+        material={surfaceMaterial({
+          kind: "concrete",
+          color: "#3f7f92",
+          roughness: 0.12,
+          metalness: 0.5,
+        })}
+      />
+      <mesh
+        castShadow
+        position={[0, 4.6, 0]}
+        geometry={cone(1.5, 8, 4)}
+        material={solid({ color: "#b8c2cc", roughness: 0.35, metalness: 0.5 })}
+      />
+      <mesh position={[0, 4.6, 0]} geometry={cone(2.6, 10, 4)} material={glow("#a8d8ff", 0.1)} />
     </group>
   );
 }
 
 function AccessGate({ region }: { region: DistrictRegion }) {
-  const gate: [number, number] =
-    region.type === "downtown"
-      ? [0, -55]
-      : region.type === "harbor"
-        ? [-60, -105]
-        : region.type === "industrial"
-          ? [60, -105]
-          : region.type === "airport"
-            ? [0, -170]
-            : region.type === "mountains"
-              ? [65, -220]
-              : [-65, -220];
-  const horizontal = Math.abs(gate[0]) < 5;
+  const gate = GATE_POSITION[region.type];
+  const horizontal = Math.abs(gate[0]) < 30;
   return (
-    <RigidBody
-      type="fixed"
-      colliders="cuboid"
-      position={[gate[0], 1.35, gate[1]]}
-    >
-      <mesh castShadow>
-        <boxGeometry args={horizontal ? [12, 2.7, 1.2] : [1.2, 2.7, 12]} />
-        <meshStandardMaterial
-          color="#c45d38"
-          emissive="#5a2018"
-          emissiveIntensity={0.25}
-          roughness={0.55}
+    <group position={[gate[0], 0, gate[1]]}>
+      <RigidBody type="fixed" colliders={false}>
+        <CuboidCollider
+          args={horizontal ? [7, 1.6, 0.7] : [0.7, 1.6, 7]}
+          position={[0, 1.6, 0]}
         />
-      </mesh>
-      <mesh castShadow position={horizontal ? [-6.5, 0.8, 0] : [0, 0.8, -6.5]}>
-        <boxGeometry args={[0.7, 4.2, 0.7]} />
-        <meshStandardMaterial color="#3a424c" />
-      </mesh>
-      <mesh castShadow position={horizontal ? [6.5, 0.8, 0] : [0, 0.8, 6.5]}>
-        <boxGeometry args={[0.7, 4.2, 0.7]} />
-        <meshStandardMaterial color="#3a424c" />
-      </mesh>
+      </RigidBody>
+      <mesh
+        castShadow
+        position={[0, 1.5, 0]}
+        geometry={box(horizontal ? 13 : 1.1, 1.1, horizontal ? 1.1 : 13)}
+        material={solid({
+          color: "#d0693f",
+          emissive: "#6a2414",
+          emissiveIntensity: 0.4,
+          roughness: 0.6,
+        })}
+      />
+      <mesh
+        position={[0, 1.5, 0]}
+        rotation={[-Math.PI / 2, 0, horizontal ? 0 : Math.PI / 2]}
+        geometry={quadTiled(horizontal ? 13 : 1.1, horizontal ? 1.1 : 13, 8, 1)}
+        material={paint("hatch", "#f4e6c8")}
+      />
+      {[-1, 1].map((side) => (
+        <mesh
+          key={side}
+          castShadow
+          position={horizontal ? [side * 7, 1.9, 0] : [0, 1.9, side * 7]}
+          geometry={box(0.8, 3.8, 0.8)}
+          material={solid({ color: "#3d444c", roughness: 0.8 })}
+        />
+      ))}
+      <mesh
+        position={[0, 3.4, 0]}
+        geometry={box(0.5, 0.5, 0.5)}
+        material={solid({ color: "#ffb066", emissive: "#ff8a2b", emissiveIntensity: 2.4 })}
+      />
       <Html
         center
-        position={[0, 2.4, 0]}
-        distanceFactor={18}
+        position={[0, 4.6, 0]}
+        distanceFactor={20}
         style={{ pointerEvents: "none" }}
+        zIndexRange={[6, 0]}
       >
         <div className="access-gate-label">
-          LV {String(gameplayLevel(region.type))} · {DISPLAY[region.type]}
+          LV {UNLOCK_LEVEL[region.type]} · {DISPLAY[region.type]}
         </div>
       </Html>
-    </RigidBody>
+    </group>
   );
 }
 
-function gameplayLevel(type: DistrictType) {
-  return {
-    starter_town: 1,
-    downtown: 1,
-    harbor: 8,
-    industrial: 10,
-    airport: 20,
-    mountains: 35,
-    ai_district: 40,
-  }[type];
-}
+const GATE_POSITION: Record<DistrictType, [number, number]> = {
+  starter_town: [0, 0],
+  downtown: [0, -55],
+  harbor: [-62, -105],
+  industrial: [62, -105],
+  airport: [0, -166],
+  mountains: [72, -220],
+  ai_district: [-72, -220],
+};

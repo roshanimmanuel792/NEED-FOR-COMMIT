@@ -12,6 +12,7 @@ interface WorldResponse {
     reservedDistricts: GeneratedWorldLayout["reservedDistricts"];
     unlockedDistricts: NonNullable<GeneratedWorldLayout["unlockedDistricts"]>;
     unlockLevels: NonNullable<GeneratedWorldLayout["unlockLevels"]>;
+    roads?: GeneratedWorldLayout["roads"];
     currentVersion?: number;
   };
   error?: { message: string };
@@ -37,6 +38,7 @@ export async function fetchWorld(): Promise<ClientWorld> {
     districtRegions: generateDistrictRegions(body.data.worldSeed),
     unlockedDistricts: body.data.unlockedDistricts,
     unlockLevels: body.data.unlockLevels,
+    roads: body.data.roads,
     currentVersion: body.data.currentVersion,
   };
 }

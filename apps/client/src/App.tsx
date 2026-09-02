@@ -3,11 +3,13 @@ import {
   Suspense,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type CSSProperties,
 } from "react";
 import { Physics } from "@react-three/rapier";
+import * as THREE from "three";
 import type { VehicleState } from "@nfc/types";
 import { generateDistrictRegions } from "@nfc/world";
 import {
@@ -33,6 +35,8 @@ import { fetchWorld, type ClientWorld } from "./api/world";
 import { setToken, getToken } from "./auth/session";
 import { useGameSocket } from "./net/useGameSocket";
 import { GameScene } from "./scene/GameScene";
+import type { PlotConstruction } from "./scene/StarterTown";
+import { SKY } from "./scene/world/palette";
 import { Hud } from "./ui/Hud";
 import { LoginScreen } from "./ui/LoginScreen";
 
@@ -64,6 +68,21 @@ export function App() {
   const [growthPlots, setGrowthPlots] = useState<Set<string>>(new Set());
   const [cycleBusy, setCycleBusy] = useState(false);
   const growthTimer = useRef<number | null>(null);
+
+  /**
+   * Plots with an active building project, so the world can show scaffolding.
+   * Read-only view of the construction queue — the Construction Engine stays
+   * the only thing that mutates persistent world state.
+   */
+  const constructionPlots = useMemo(() => {
+    const map = new Map<string, PlotConstruction>();
+    for (const project of construction?.projects ?? []) {
+      if (project.projectType !== "building_upgrade") continue;
+      if (project.status !== "in_progress" && project.status !== "queued") continue;
+      map.set(project.targetEntity, { progress: project.progressRatio });
+    }
+    return map;
+  }, [construction?.projects]);
 
   const pushToast = useCallback(
     (title: string, detail?: string, tone: GrowthToast["tone"] = "info") => {
@@ -404,15 +423,28 @@ export function App() {
 
   return (
     <>
-      <Canvas shadows camera={{ position: [0, 8, 18], fov: 55 }}>
-        <color attach="background" args={["#c9a882"]} />
-        <fog attach="fog" args={["#c9a882", 55, 210]} />
+      <Canvas
+        shadows="soft"
+        dpr={[1, 1.75]}
+        camera={{ position: [0, 8, 18], fov: 55, near: 0.5, far: 1400 }}
+        gl={{ powerPreference: "high-performance", antialias: true }}
+        onCreated={({ gl }) => {
+          gl.toneMapping = THREE.ACESFilmicToneMapping;
+          gl.toneMappingExposure = 1.05;
+          gl.shadowMap.type = THREE.PCFSoftShadowMap;
+        }}
+      >
+        <color attach="background" args={[SKY.fog]} />
+        {/* Exponential falloff hides the world edge without flattening the
+            midground the way the old linear 55–210 range did. */}
+        <fogExp2 attach="fog" args={[SKY.fog, 0.0034]} />
         <Suspense fallback={null}>
           <Physics gravity={[0, -18, 0]}>
             <GameScene
               layout={layout}
               onVehicleState={onVehicleState}
               growthPlots={growthPlots}
+              constructionPlots={constructionPlots}
             />
           </Physics>
         </Suspense>
@@ -452,6 +484,8 @@ function worldFromSnapshot(snapshot: Awaited<ReturnType<typeof fetchHostWorldSna
     districtRegions: generateDistrictRegions(snapshot.worldSeed),
     unlockedDistricts: snapshot.unlockedDistricts as ClientWorld["unlockedDistricts"],
     unlockLevels: snapshot.unlockLevels as ClientWorld["unlockLevels"],
+    // Road levels come from the host's world so visitors see the same streets.
+    roads: snapshot.roads,
     currentVersion: snapshot.currentVersion,
   };
 }

@@ -25,6 +25,7 @@ import {
   listConstruction,
   listDistricts,
   listRepositories,
+  listRoads,
   type BuildingRow,
   type WorldRow,
 } from "../db/repositories.js";
@@ -49,6 +50,8 @@ export interface LoadedWorld {
   unlockedDistricts: DistrictType[];
   unlockLevels: typeof gameplayConfig.districtUnlockLevels;
   buildingCount: number;
+  /** Persisted road upgrade levels, so the client can render roadwork. */
+  roads: Array<{ type: string; level: number }>;
 }
 
 function buildingsToPlots(buildings: BuildingRow[]) {
@@ -117,6 +120,7 @@ function toLoadedWorld(
   world: WorldRow,
   buildings: BuildingRow[],
   unlockedDistricts: DistrictType[],
+  roads: Array<{ road_type: string; upgrade_level: number }>,
 ): LoadedWorld {
   const seed = Number(world.world_seed);
   const layout = generateStarterLayout(seed);
@@ -133,6 +137,10 @@ function toLoadedWorld(
     unlockedDistricts,
     unlockLevels: gameplayConfig.districtUnlockLevels,
     buildingCount: buildings.length,
+    roads: roads.map((road) => ({
+      type: road.road_type,
+      level: road.upgrade_level,
+    })),
   };
 }
 
@@ -155,14 +163,15 @@ export async function loadOrCreateWorld(playerId = DEMO_PLAYER_ID): Promise<Load
     log.info(`Loading existing world ${existing.id}`);
     await assignRepositoryBuildings(playerId);
     await ensureConstructionQueue(existing.id);
-    const [buildings, districts] = await Promise.all([
+    const [buildings, districts, roads] = await Promise.all([
       listBuildings(existing.id),
       listDistricts(existing.id),
+      listRoads(existing.id),
     ]);
     const unlocked = districts
       .filter((d) => d.unlocked)
       .map((d) => d.district_type);
-    return toLoadedWorld(existing, buildings, unlocked);
+    return toLoadedWorld(existing, buildings, unlocked, roads);
   }
 
   log.info(`Creating world for player ${playerId} (first login)`);
@@ -188,16 +197,17 @@ export async function loadOrCreateWorld(playerId = DEMO_PLAYER_ID): Promise<Load
     ],
   });
 
-  const [buildings, districts] = await Promise.all([
+  const [buildings, districts, roads] = await Promise.all([
     listBuildings(world.id),
     listDistricts(world.id),
+    listRoads(world.id),
   ]);
   const unlocked = districts
     .filter((d) => d.unlocked)
     .map((d) => d.district_type);
 
   await ensureConstructionQueue(world.id);
-  return toLoadedWorld(world, buildings, unlocked);
+  return toLoadedWorld(world, buildings, unlocked, roads);
 }
 
 export async function loadProgression(playerId = DEMO_PLAYER_ID) {

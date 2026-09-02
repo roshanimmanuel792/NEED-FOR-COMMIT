@@ -26,6 +26,16 @@ export interface DistrictRegion {
   terrain: "town" | "coast" | "industrial" | "airport" | "mountain" | "future";
 }
 
+/**
+ * Road upgrade state. Persisted per world and raised by the Construction
+ * Engine; surfaced to clients so completed roadwork is actually visible
+ * (docs/DESIGN_PRINCIPLES.md, Principle 7).
+ */
+export interface RoadState {
+  type: string;
+  level: number;
+}
+
 export interface GeneratedWorldLayout {
   seed: number;
   starterPlots: StarterPlot[];
@@ -34,6 +44,7 @@ export interface GeneratedWorldLayout {
   districtRegions: DistrictRegion[];
   unlockedDistricts?: DistrictType[];
   unlockLevels?: Record<DistrictType, number>;
+  roads?: RoadState[];
 }
 
 /** Derive an immutable world seed from player identity (first login only). */
